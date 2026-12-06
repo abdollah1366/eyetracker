@@ -8,9 +8,15 @@ import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { Spinner } from '../ui/Spinner';
 import { CptResults } from './CptResults';
+import { createCptAudio } from './cptAudio';
 
-type Phase = 'intro' | 'preparing' | 'countdown' | 'running' | 'saving' | 'result';
-type Digit = CptTrial['digit'];
+type Phase = 'intro' | 'preparing' | 'practice' | 'practiceDone' | 'countdown' | 'running' | 'saving' | 'result';
+const practiceTrials: CptTrial[] = [
+  { index: 0, modality: 'visual', digit: 1 },
+  { index: 1, modality: 'visual', digit: 2 },
+  { index: 2, modality: 'auditory', digit: 2 },
+  { index: 3, modality: 'auditory', digit: 1 },
+];
 type Run = { protocol: CptProtocol; results: CptTrialResult[]; assessedAt: string };
 const delay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -29,18 +35,19 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
   const [total, setTotal] = useState(0);
   const [saved, setSaved] = useState<Assessment | null>(null);
   const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState<{ correct: boolean; message: string } | null>(null);
+  const [practiceScore, setPracticeScore] = useState(0);
 
   const runId = useRef(0);
   const runPending = useRef(false);
   const completed = useRef<Run | null>(null);
   const active = useRef<{ result: CptTrialResult; started: number; duration: number } | null>(null);
-  const context = useRef<AudioContext | null>(null);
-  const clips = useRef<Promise<Record<Digit, AudioBuffer>> | null>(null);
-  const source = useRef<AudioBufferSourceNode | null>(null);
+  const audio = useRef<ReturnType<typeof createCptAudio> | null>(null);
+  const practiced = useRef(false);
 
-  const stopSound = useCallback(() => {
-    source.current?.stop();
-    source.current = null;
+  const closeAudio = useCallback(() => {
+    audio.current?.dispose();
+    audio.current = null;
   }, []);
 
   useEffect(() => {
@@ -48,47 +55,16 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
     setPhase('intro');
     setSaved(null);
     setError('');
+    setFeedback(null);
+    practiced.current = false;
     return () => {
       runId.current += 1;
       runPending.current = false;
       active.current = null;
       completed.current = null;
-      stopSound();
-      void context.current?.close();
-      context.current = null;
-      clips.current = null;
+      closeAudio();
     };
-  }, [open, participantId, stopSound]);
-
-  const prepareAudio = async () => {
-    if (!context.current) context.current = new AudioContext();
-    const audio = context.current;
-    await audio.resume();
-    clips.current ??= Promise.all(
-      ([1, 2] as const).map(async (digit) => {
-        const response = await fetch(`${import.meta.env.BASE_URL}audio/cpt/${digit}.mp3`);
-        if (!response.ok) throw new Error('فایل صوتی دریافت نشد.');
-        return audio.decodeAudioData(await response.arrayBuffer());
-      }),
-    ).then(([one, two]) => ({ 1: one, 2: two })).catch((err) => {
-      if (context.current === audio) clips.current = null;
-      throw err;
-    });
-    return { audio, buffers: await clips.current };
-  };
-
-  const play = (audio: AudioContext, buffer: AudioBuffer) => {
-    stopSound();
-    const node = audio.createBufferSource();
-    node.buffer = buffer;
-    node.connect(audio.destination);
-    node.onended = () => {
-      if (source.current === node) source.current = null;
-      node.disconnect();
-    };
-    node.start();
-    source.current = node;
-  };
+  }, [open, participantId, closeAudio]);
 
   const recordResponse = useCallback(() => {
     const window = active.current;
@@ -100,7 +76,7 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
   }, []);
 
   useEffect(() => {
-    if (phase !== 'running') return;
+    if (phase !== 'running' && phase !== 'practice') return;
     const handler = (event: KeyboardEvent) => {
       if (event.code !== 'Space') return;
       event.preventDefault();
@@ -111,19 +87,20 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
   }, [phase, recordResponse]);
 
   useEffect(() => {
-    if (phase !== 'countdown' && phase !== 'running') return;
+    if (phase !== 'preparing' && phase !== 'practice' && phase !== 'countdown' && phase !== 'running') return;
     const visibility = () => {
       if (!document.hidden) return;
       runId.current += 1;
       runPending.current = false;
       active.current = null;
-      stopSound();
-      setError('صفحه هنگام آزمون پنهان شد. برای ثبت نتیجه، آزمون را از ابتدا اجرا کنید.');
-      setPhase('intro');
+      closeAudio();
+      setFeedback(null);
+      setError('صفحه پنهان شد و اجرا متوقف شد. این مرحله را دوباره شروع کنید.');
+      setPhase(practiced.current ? 'practiceDone' : 'intro');
     };
     document.addEventListener('visibilitychange', visibility);
     return () => document.removeEventListener('visibilitychange', visibility);
-  }, [phase, stopSound]);
+  }, [phase, closeAudio]);
 
   const submit = async (run: Run, id: number) => {
     setError('');
@@ -145,8 +122,8 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
     }
   };
 
-  const start = async () => {
-    if (runPending.current) return;
+  const start = async (practice: boolean) => {
+    if (runPending.current || (!practice && !practiced.current)) return;
     runPending.current = true;
     const id = ++runId.current;
     const alive = () => runId.current === id;
@@ -154,50 +131,80 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
     setSaved(null);
     setTrial(null);
     setShowing(false);
+    setFeedback(null);
     setPhase('preparing');
     completed.current = null;
-    let sound: Awaited<ReturnType<typeof prepareAudio>>;
+    closeAudio();
+    const player = createCptAudio();
+    audio.current = player;
+
     try {
-      sound = await prepareAudio();
-    } catch {
-      if (alive()) {
-        runPending.current = false;
-        setError('فایل‌های صوتی آماده نشدند. صفحه را تازه کنید و دوباره روی «شروع آزمون» بزنید.');
-        setPhase('intro');
-      }
-      return;
-    }
-    if (!alive()) return;
-    try {
-      const protocol = await cptApi.protocol();
+      const play = await player.prepare().catch(() => {
+        throw new Error('آماده‌سازی صدا موفق نشد. خروجی صدا را بررسی کنید و دوباره روی دکمهٔ شروع بزنید.');
+      });
       if (!alive()) return;
-      setTotal(protocol.total_trials);
-      setPhase('countdown');
-      for (let remaining = 3; remaining >= 1; remaining -= 1) {
-        setCountdown(remaining);
-        await delay(1000);
-        if (!alive()) return;
+
+      // Training runs locally. Only the main test requests and saves a server protocol.
+      const protocol = practice ? null : await cptApi.protocol();
+      if (!alive()) return;
+      const trials = protocol?.trials ?? practiceTrials;
+      const stimulusDuration = protocol?.stimulus_duration_ms ?? 1000;
+      const duration = stimulusDuration + (protocol?.inter_trial_interval_ms ?? 1500);
+      setTotal(trials.length);
+      if (protocol) {
+        setPhase('countdown');
+        for (let remaining = 3; remaining >= 1; remaining -= 1) {
+          setCountdown(remaining);
+          await delay(1000);
+          if (!alive()) return;
+        }
       }
-      setPhase('running');
+      setPhase(practice ? 'practice' : 'running');
 
       const results: CptTrialResult[] = [];
-      const duration = protocol.stimulus_duration_ms + protocol.inter_trial_interval_ms;
-      for (const stimulus of protocol.trials) {
+      let correctCount = 0;
+      for (const stimulus of trials) {
         const result = { trial_index: stimulus.index, reaction_ms: null, response_count: 0 };
         results.push(result);
         setTrial(stimulus);
         setShowing(true);
         await nextFrame();
         if (!alive()) return;
+        if (stimulus.modality === 'auditory') {
+          await play(stimulus.digit).catch(() => {
+            throw new Error('پخش محرک شنیداری متوقف شد. خروجی صدا را بررسی کنید و این مرحله را دوباره اجرا کنید.');
+          });
+        }
+        if (!alive()) return;
         const started = performance.now();
-        if (stimulus.modality === 'auditory') play(sound.audio, sound.buffers[stimulus.digit]);
         active.current = { result, started, duration };
-        await delay(protocol.stimulus_duration_ms);
+        await delay(stimulusDuration);
         if (!alive()) return;
         setShowing(false);
         await delay(Math.max(0, duration - (performance.now() - started)));
         if (!alive()) return;
         active.current = null;
+
+        if (practice) {
+          const correct = (result.response_count > 0) === (stimulus.digit === 1);
+          correctCount += Number(correct);
+          setFeedback({
+            correct,
+            message: correct
+              ? (stimulus.digit === 1 ? 'درست است. برای یک پاسخ می‌دهیم.' : 'درست است. برای دو صبر می‌کنیم.')
+              : (stimulus.digit === 1 ? 'این محرک یک بود. روی «پاسخ» کلیک کنید.' : 'این محرک دو بود. نباید کلیک کنید.'),
+          });
+          await delay(1300);
+          if (!alive()) return;
+          setFeedback(null);
+        }
+      }
+
+      if (!protocol) {
+        practiced.current = true;
+        setPracticeScore(correctCount);
+        setPhase('practiceDone');
+        return;
       }
       const run = { protocol, results, assessedAt: new Date().toISOString() };
       completed.current = run;
@@ -205,12 +212,14 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
     } catch (err) {
       if (alive()) {
         active.current = null;
-        stopSound();
-        setError(apiErrorMessage(err));
-        setPhase('intro');
+        setError(err instanceof Error && !('response' in err) ? err.message : apiErrorMessage(err));
+        setPhase(practiced.current ? 'practiceDone' : 'intro');
       }
     } finally {
-      if (alive()) runPending.current = false;
+      if (alive()) {
+        closeAudio();
+        runPending.current = false;
+      }
     }
   };
 
@@ -233,7 +242,7 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
             <div className="rounded-xl border border-border p-4"><Headphones className="mb-2 text-accent" size={20} /><p>شنیداری: واژهٔ «یک» یا «دو» پخش می‌شود.</p></div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button leftIcon={<Play size={16} />} onClick={() => void start()}>شروع آزمون</Button>
+            <Button leftIcon={<Play size={16} />} onClick={() => void start(true)}>شروع تمرین</Button>
           </div>
         </div>
       )}
@@ -248,20 +257,22 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
           <strong className="text-6xl text-primary">{formatNumber(countdown)}</strong>
         </div>
       )}
-      {phase === 'running' && (
+      {(phase === 'practice' || phase === 'running') && (
         <div className="space-y-4">
           <div className="flex items-center justify-between text-sm text-ink-muted">
-            <span>{trial?.modality === 'auditory' ? 'بخش شنیداری' : 'بخش دیداری'}</span>
+            <span>{phase === 'practice' ? 'تمرین · ' : ''}{trial?.modality === 'auditory' ? 'بخش شنیداری' : 'بخش دیداری'}</span>
             <span>{formatNumber((trial?.index ?? -1) + 1)} از {formatNumber(total)}</span>
           </div>
           <div data-testid="cpt-stimulus" className="grid min-h-64 select-none place-items-center rounded-xl border border-border bg-surface-2/30">
-            {showing && trial?.modality === 'visual' ? (
+            {feedback ? (
+              <p role="status" className={`p-4 text-center text-lg font-bold ${feedback.correct ? 'text-success' : 'text-error'}`}>{feedback.message}</p>
+            ) : showing && trial?.modality === 'visual' ? (
               <span className="text-9xl font-bold text-ink">{formatNumber(trial.digit)}</span>
             ) : trial?.modality === 'auditory' ? (
               <Headphones className="text-ink-subtle" size={48} aria-label="بخش شنیداری" />
             ) : <span className="text-4xl text-ink-subtle">+</span>}
           </div>
-          <button type="button" className="mx-auto block h-16 w-full max-w-sm rounded-xl bg-primary text-lg font-bold text-white"
+          <button type="button" disabled={Boolean(feedback)} className="mx-auto block h-16 w-full max-w-sm rounded-xl bg-primary text-lg font-bold text-white disabled:opacity-50"
             onPointerDown={(event) => {
               if (event.button !== 0 || !event.isPrimary) return;
               event.preventDefault();
@@ -270,6 +281,16 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
             onClick={(event) => { if (event.detail === 0) recordResponse(); }}>
             پاسخ
           </button>
+        </div>
+      )}
+      {phase === 'practiceDone' && (
+        <div className="space-y-4">
+          <p>تمرین تمام شد. {formatNumber(practiceScore)} از {formatNumber(practiceTrials.length)} پاسخ درست بود.</p>
+          <p className="text-sm text-ink-muted">پاسخ‌های تمرین در پرونده ثبت نمی‌شوند.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button leftIcon={<Play size={16} />} onClick={() => void start(false)}>شروع آزمون اصلی</Button>
+            <Button variant="secondary" onClick={() => void start(true)}>تکرار تمرین</Button>
+          </div>
         </div>
       )}
       {phase === 'result' && (
@@ -284,7 +305,7 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
           {!saved && completed.current && (
             <Button onClick={() => completed.current && void submit(completed.current, runId.current)}>تلاش دوباره برای ذخیره</Button>
           )}
-          {saved && <Button variant="secondary" onClick={() => setPhase('intro')}>اجرای آزمون جدید</Button>}
+          {saved && <Button variant="secondary" onClick={() => { practiced.current = false; setPhase('intro'); }}>اجرای آزمون جدید</Button>}
         </div>
       )}
     </Modal>
