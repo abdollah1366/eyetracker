@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Camera, X } from 'lucide-react';
-import { sessionsApi } from '../../lib/api';
 import { enqueueEvent, newIdempotencyKey } from '../../lib/idb';
+import { flushQueuedEvents } from '../../lib/syncQueue';
 import type { Calibration, GazeSample, Session } from '../../lib/types';
 import { predictScreen, sampleBrightness, type MediaPipeGaze } from './MediaPipeGaze';
 
@@ -43,6 +43,7 @@ export function CollectionOverlay({
   const [elapsed, setElapsed] = useState(0);
   const [imageError, setImageError] = useState(false);
   const [sending, setSending] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const [aborted, setAborted] = useState(false);
 
   const rafRef = useRef<number>(0);
@@ -84,7 +85,7 @@ export function CollectionOverlay({
         sample_count: sampleBatch.length,
         valid_count: sampleBatch.filter((s) => s.gaze_valid).length,
       };
-      const req = { stimulus: key, samples: sampleBatch, quality_partial: qualityPartial };
+      const req = { stimulus: key, samples: sampleBatch, quality_partial: qualityPartial, timestamp_unit: 's' };
 
       const stat: StimulusStat = {
         key,
@@ -95,14 +96,13 @@ export function CollectionOverlay({
       statsRef.current = [...statsRef.current, stat];
       setSending(true);
       try {
-        await sessionsApi.addSamples(session.id, req);
-      } catch {
-        // Offline-first: queue the derived samples (never raw frames) for later sync.
         await enqueueEvent({
           idempotency_key: newIdempotencyKey('samples'),
           type: 'SESSION_SAMPLES',
-          payload: { session_id: session.id, ...req },
+          payload: { session_id: Number(session.id), ...req },
         });
+        // The persisted key is reused if the response is lost after the server commits.
+        await flushQueuedEvents(session.id).catch(() => undefined);
       } finally {
         setSending(false);
       }
@@ -151,7 +151,7 @@ export function CollectionOverlay({
           // A valid gaze outside the screen/stimulus is meaningful behaviour,
           // NOT a tracking loss. Keep it valid and flag it separately.
           samplesRef.current.push({
-            timestamp: Math.round(t),
+            timestamp: now / 1000,
             frame_id: frameId,
             gaze_x: gx,
             gaze_y: gy,
@@ -165,7 +165,7 @@ export function CollectionOverlay({
         } else {
           // Tracking loss: recorded as invalid, no fabricated coordinates.
           samplesRef.current.push({
-            timestamp: Math.round(t),
+            timestamp: now / 1000,
             frame_id: frameId,
             gaze_x: 0,
             gaze_y: 0,
@@ -186,7 +186,7 @@ export function CollectionOverlay({
             indexRef.current += 1;
             setIndex(indexRef.current);
           }
-        });
+        }).catch(() => setSaveError(true));
         return;
       }
       rafRef.current = requestAnimationFrame(loop);
@@ -206,7 +206,9 @@ export function CollectionOverlay({
       {/* The stimulus occupies the ENTIRE viewport — no padding, no scaling down.
           object-contain keeps the whole image visible without cropping so AOI
           coordinates stay meaningful. */}
-      {imageError ? (
+      {saveError ? (
+        <p role="alert" className="absolute inset-0 grid place-items-center">ذخیرهٔ نمونه‌ها در مرورگر ناموفق بود. جلسه نهایی نشد.</p>
+      ) : imageError ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
           <AlertTriangle size={36} className="text-warning" />
           <p className="text-sm font-bold">تصویر محرک در دسترس نیست</p>

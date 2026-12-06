@@ -9,7 +9,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { apiErrorMessage, asItems, participantsApi, sessionsApi } from '../lib/api';
-import { newIdempotencyKey } from '../lib/idb';
+import { enqueueEvent, newIdempotencyKey } from '../lib/idb';
+import { flushQueuedEvents } from '../lib/syncQueue';
 import { enterFullscreen, exitFullscreen } from '../lib/fullscreen';
 import { formatDecimal, formatPercent } from '../lib/format';
 import type {
@@ -104,6 +105,8 @@ export function SessionWizard() {
 
   const [calibration, setCalibration] = useState<Calibration | null>(null);
   const [session, setSession] = useState<Session | null>(null);
+  const [pendingSync, setPendingSync] = useState(false);
+  const [resultError, setResultError] = useState<string | null>(null);
   const [result, setResult] = useState<Session | null>(null);
   const [creating, setCreating] = useState(false);
   const [flowMessage, setFlowMessage] = useState<string | null>(null);
@@ -249,28 +252,38 @@ export function SessionWizard() {
       const totalValid = stats.reduce((s, x) => s + x.valid, 0);
       const validRatio = totalSamples ? totalValid / totalSamples : 0;
       try {
-        const complete = await sessionsApi.complete(session.id, {
-          ended_at: new Date().toISOString(),
-          quality: {
-            valid_gaze_ratio: validRatio,
-            tracking_loss_ratio: totalSamples ? 1 - validRatio : 1,
-            calibration_error_px: calibration?.mean_error_px ?? null,
-            stimuli_completed: stats.length,
-            protocol_target: stimuli.length,
+        await enqueueEvent({
+          idempotency_key: newIdempotencyKey('complete'),
+          type: 'SESSION_COMPLETE',
+          payload: {
+            session_id: Number(session.id),
+            ended_at: new Date().toISOString(),
+            quality: {
+              valid_gaze_ratio: validRatio,
+              tracking_loss_ratio: totalSamples ? 1 - validRatio : 1,
+              calibration_error_px: calibration?.mean_error_px ?? null,
+              stimuli_completed: stats.length,
+              protocol_target: stimuli.length,
+            },
           },
         });
-        const detail = await sessionsApi.get(complete.id);
-        setResult(detail);
+        const outcome = await flushQueuedEvents(session.id).catch(() => null);
+        if (!outcome || outcome.pending > 0) {
+          setPendingSync(true);
+        } else {
+          setResult(await sessionsApi.get(session.id));
+        }
         setStage('result');
       } catch (err) {
-        toast.error(apiErrorMessage(err));
+        setResultError(apiErrorMessage(err));
+        setStage('result');
       } finally {
         void exitFullscreen();
         streamRef.current?.getTracks().forEach((t) => t.stop());
         engineRef.current?.close();
       }
     },
-    [session, calibration, toast],
+    [session, calibration, stimuli.length],
   );
 
   const activeIndex = STAGES.findIndex((s) => s.key === stage);
@@ -537,6 +550,20 @@ export function SessionWizard() {
             setStage('camera');
           }}
         />
+      ) : null}
+
+      {stage === 'result' && resultError && session ? (
+        <Card>
+          <CardHeader title="نمایش نتیجه ممکن نشد" subtitle={resultError} />
+          <Link to={`/sessions/${session.id}`} className="text-primary underline">جزئیات جلسه</Link>
+        </Card>
+      ) : null}
+
+      {stage === 'result' && pendingSync ? (
+        <Card>
+          <CardHeader title="جلسه در صف همگام‌سازی است" />
+          <Link to="/sync" className="text-primary underline">رفتن به مرکز همگام‌سازی</Link>
+        </Card>
       ) : null}
 
       {/* ---- quality result ---- */}

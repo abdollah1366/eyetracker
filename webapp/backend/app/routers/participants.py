@@ -34,7 +34,7 @@ def list_participants(
 ) -> ParticipantList:
     query = db.query(Participant)
     allowed_clinic = scoped_clinic_id(current, clinic_id)
-    if allowed_clinic is not None:
+    if current.role != "admin" or allowed_clinic is not None:
         query = query.filter(Participant.clinic_id == allowed_clinic)
     if search:
         pattern = f"%{search.strip()}%"

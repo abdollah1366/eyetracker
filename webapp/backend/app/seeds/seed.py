@@ -23,6 +23,8 @@ def seed_db(db: Session) -> None:
 
     admin = db.query(User).filter(User.email == settings.ADMIN_EMAIL.strip().lower()).first()
     if admin is None:
+        if settings.ADMIN_PASSWORD is None:
+            raise RuntimeError("Set ADMIN_PASSWORD to create the initial administrator")
         admin = User(
             clinic_id=clinic.id,
             email=settings.ADMIN_EMAIL.strip().lower(),

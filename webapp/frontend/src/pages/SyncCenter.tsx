@@ -5,9 +5,9 @@ import {
   clearQueue,
   getAllEvents,
   getQueueCount,
-  removeEvents,
   setMeta,
 } from '../lib/idb';
+import { flushQueuedEvents } from '../lib/syncQueue';
 import type { SyncEvent } from '../lib/types';
 import { formatDateTime } from '../lib/format';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -67,10 +67,12 @@ export function SyncCenter() {
     }
     setSyncing(true);
     try {
-      const res = await syncApi.batch({ events: queued });
-      const successful = res.results.filter((r) => r.status === 'ok' || r.status === 'duplicate').map((r) => r.idempotency_key);
-      await removeEvents(successful);
-      toast.success(`${successful.length} رویداد همگامساز شد.`);
+      const { synced, pending } = await flushQueuedEvents();
+      if (pending) {
+        toast.warning(`${synced} رویداد ارسال شد و ${pending} رویداد در صف باقی ماند.`);
+      } else {
+        toast.success(`${synced} رویداد همگامساز شد.`);
+      }
       await refresh();
     } catch (err) {
       toast.error(apiErrorMessage(err));

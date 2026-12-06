@@ -246,6 +246,7 @@ class QualityPartialIn(BaseModel):
 
 
 class SampleBatchIn(BaseModel):
+    timestamp_unit: Literal["s", "ms"] = "s"
     stimulus: str = Field(min_length=1, max_length=120)
     samples: list[SampleIn] = Field(default_factory=list)
     quality_partial: QualityPartialIn | None = None

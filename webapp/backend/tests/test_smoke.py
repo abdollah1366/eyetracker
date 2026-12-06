@@ -551,3 +551,103 @@ def test_global_heatmap_averages_all_stimuli(client: TestClient) -> None:
     filtered_body = filtered.json()
     assert filtered_body["stimuli"] == ["1.jpg"]
     assert filtered_body["point_count"] < body["point_count"]
+
+
+def test_clinic_scope_applies_to_reports_predictions_and_offline_assessments(client: TestClient) -> None:
+    admin = _headers(client)
+    clinic = client.post(
+        "/api/v1/clinics", headers=admin, json={"code": "SCOPE", "name": "Scope test clinic"}
+    )
+    assert clinic.status_code == 201, clinic.text
+    clinician = client.post(
+        "/api/v1/users",
+        headers=admin,
+        json={
+            "email": "scope-clinician@test.local",
+            "password": "scope-test-password",
+            "name": "Scope clinician",
+            "role": "clinician",
+            "clinic_id": clinic.json()["id"],
+        },
+    )
+    assert clinician.status_code == 201, clinician.text
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "scope-clinician@test.local", "password": "scope-test-password"},
+    )
+    assert login.status_code == 200, login.text
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    participant = _participant(client, "P-SMOKE-SCOPE")
+    created = client.post(
+        "/api/v1/sessions",
+        headers=admin,
+        json={
+            "participant_id": participant,
+            "screen_width": 1920,
+            "screen_height": 1080,
+            "idempotency_key": "smoke-scope-session",
+        },
+    )
+    assert created.status_code == 201, created.text
+    session_id = created.json()["id"]
+
+    for suffix in ("", ".pdf"):
+        assert client.get(f"/api/v1/reports/session/{session_id}{suffix}", headers=headers).status_code == 404
+    assert client.post(
+        "/api/v1/models/test/predict", headers=headers, json={"session_id": session_id},
+    ).status_code == 404
+
+    response = client.post(
+        "/api/v1/sync/batch",
+        headers=headers,
+        json={"events": [{
+            "type": "ASSESSMENT_CREATE",
+            "idempotency_key": "smoke-scope-assessment",
+            "payload": {"participant_id": participant, "kind": "CONNERS", "scores": {"total": 10}},
+        }]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["results"][0]["status"] == "error"
+    assert client.get("/api/v1/sync/status", headers=headers).json()["total_events"] == 0
+
+
+def test_sync_normalizes_legacy_sample_times_and_retries_once(client: TestClient) -> None:
+    headers = _headers(client)
+    participant = _participant(client, "P-SMOKE-TIMING")
+    session = client.post(
+        "/api/v1/sessions",
+        headers=headers,
+        json={
+            "participant_id": participant,
+            "screen_width": 1920,
+            "screen_height": 1080,
+            "idempotency_key": "smoke-timing-session",
+        },
+    )
+    assert session.status_code == 201, session.text
+    session_id = session.json()["id"]
+    batch = {"events": [{
+        "type": "SESSION_SAMPLES",
+        "idempotency_key": "smoke-timing-samples",
+        "payload": {
+            "session_id": session_id,
+            "stimulus": "first",
+            "timestamp_unit": "ms",
+            "samples": [
+                {"timestamp": index * 33, "gaze_valid": index != 5, "gaze_x": 100, "gaze_y": 100, "brightness": 100}
+                for index in range(10)
+            ],
+        },
+    }]}
+    for expected in ("ok", "duplicate"):
+        response = client.post("/api/v1/sync/batch", headers=headers, json=batch)
+        assert response.status_code == 200, response.text
+        assert response.json()["results"][0]["status"] == expected
+
+    completed = client.post(f"/api/v1/sessions/{session_id}/complete", headers=headers, json={})
+    assert completed.status_code == 200, completed.text
+    quality = completed.json()["quality"]
+    assert quality["status"] == "VALID"
+    assert quality["sample_count"] == 10
+    assert 0 < quality["max_tracking_gap_s"] < 0.1

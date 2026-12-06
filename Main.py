@@ -2,7 +2,7 @@
 (participant registry, calibration, data collection, clinical scores,
 model training, status). Run with: python Main.py
 """
-import sys, subprocess, sqlite3
+import json, sys, subprocess, sqlite3
 from PyQt5.QtWidgets import QApplication,QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QListWidget,QStackedWidget,QMessageBox,QInputDialog,QLineEdit,QFormLayout,QTableWidget,QTableWidgetItem,QComboBox
 from PyQt5.QtCore import Qt
 from config import DB_PATH, ROOT
@@ -44,13 +44,16 @@ class App(QWidget):
             for j,v in enumerate(row): self.table.setItem(r,j,QTableWidgetItem(str(v)))
 
     def build_calibration(self):
-        w,l=self.page('Calibration'); l.addWidget(QLabel('کالیبراسیون 9 نقطه‌ای با ویژگی‌های iris/eye و نگاشت چندجمله‌ای به مختصات صفحه.'))
+        w,l=self.page('Calibration'); l.addWidget(QLabel('کالیبراسیون 9 نقطه‌ای با ویژگی‌های iris/eye و نگاشت خطی به مختصات صفحه.'))
         b=QPushButton('Start 9-Point Calibration'); b.clicked.connect(self.calibrate); l.addWidget(b); self.cal_status=QLabel('وضعیت: بررسی نشده'); l.addWidget(self.cal_status)
 
     def calibrate(self):
         try:
             p=ROOT/'screen_calibrator.py'; r=subprocess.run([sys.executable,str(p)],cwd=ROOT,capture_output=True,text=True)
             if r.returncode: raise RuntimeError(r.stderr or r.stdout)
+            if r.stdout.strip() == 'Calibration cancelled.':
+                self.cal_status.setText('کالیبراسیون لغو شد.')
+                return
             self.cal_status.setText('کالیبراسیون با موفقیت ذخیره شد.'); QMessageBox.information(self,'Calibration',r.stdout[-1500:])
         except Exception as e: QMessageBox.critical(self,'Calibration Error',str(e))
 
@@ -64,7 +67,10 @@ class App(QWidget):
         try:
             r=subprocess.run([sys.executable,str(ROOT/'record_eye_data.py'),'--participant-id',self.pid.text().strip(),'--label',self.label.currentText()],cwd=ROOT,capture_output=True,text=True)
             if r.returncode: raise RuntimeError(r.stderr or r.stdout)
-            self.qstatus.setText(r.stdout[-2500:]); QMessageBox.information(self,'Done','جلسه ثبت شد. Quality report در eye_data ذخیره شده است.')
+            self.qstatus.setText(r.stdout[-2500:])
+            aborted = json.loads(r.stdout.strip().splitlines()[-1])['quality']['aborted_by_user']
+            message = 'جلسهٔ ناتمام ذخیره شد.' if aborted else 'جلسه ثبت شد. گزارش کیفیت در eye_data ذخیره شد.'
+            QMessageBox.information(self, 'Collection', message)
         except Exception as e: QMessageBox.critical(self,'Collection Error',str(e))
 
     def build_clinical(self):

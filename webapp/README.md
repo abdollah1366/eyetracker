@@ -14,12 +14,13 @@
 ### با Docker (توصیهشده)
 ```bash
 cp .env.example .env
-# مقادیر POSTGRES_*، JWT_SECRET و ADMIN_* را تنظیم کنید
+# POSTGRES_PASSWORD و ADMIN_PASSWORD را با حداقل ۱۲ کاراکتر تنظیم کنید
+# برای JWT_SECRET یک مقدار تصادفی بسازید: python -c 'import secrets; print(secrets.token_hex(32))'
 docker compose up --build -d
 ```
 - فرانتاند: `http://localhost:8080` (یا پورتی که در compose تنظیم شده)
 - بکاند: `http://localhost:8000/docs`
-- حساب پیشفرض ادمین از طریق متغیرهای `ADMIN_EMAIL` / `ADMIN_PASSWORD` در `.env` ساخته میشود.
+- حساب اولیهٔ ادمین از طریق متغیرهای `ADMIN_EMAIL` / `ADMIN_PASSWORD` در `.env` ساخته میشود. در نصب‌های موجود، رمزهای پیش‌فرض قبلی را در پایگاه داده و حساب مدیر عوض کنید و JWT_SECRET تازه تنظیم کنید.
 
 ### اجرای محلی (بدون Docker)
 ```bash
@@ -27,6 +28,7 @@ docker compose up --build -d
 cd backend
 python -m venv .venv && . .venv/Scripts/activate   # Windows
 pip install -r requirements.txt
+# DATABASE_URL، JWT_SECRET و رمز اولیهٔ ADMIN_PASSWORD را در محیط یا backend/.env تنظیم کنید
 uvicorn app.main:app --reload --port 8000
 
 # فرانتاند (ترمینال دوم)

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.audit import log_action
 from app.db import get_db
 from app.models import ModelVersion, User
+from app.routers.sessions import get_scoped_session
 from app.schemas import (
     ModelCard,
     ModelList,
@@ -101,6 +102,7 @@ def predict(
     db: Session = Depends(get_db),
     current: User = Depends(require_clinician),
 ) -> PredictResponse:
+    get_scoped_session(db, payload.session_id, current)
     result = ml.predict_session(db, payload.session_id, version=version)
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
