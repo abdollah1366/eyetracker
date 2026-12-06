@@ -72,8 +72,8 @@ def _conners_report_scores(scores_json: str) -> dict:
     scores = _json_load(scores_json, {})
     if not isinstance(scores, dict):
         return {}
-    if scores.get("instrument") == "conners_parent_28":
-        return {key: scores.get(key) for key in ("domains", "informants")}
+    if scores.get("instrument") in ("conners_parent_26", "conners_parent_28"):
+        return {key: scores.get(key) for key in ("domains", "informants", "raw_total")}
     return scores
 
 

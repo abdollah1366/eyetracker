@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiErrorMessage, connersApi, type ConnersForm } from '../../lib/api';
-import { assessmentScores, formatDate, formatNumber } from '../../lib/format';
+import { assessmentScores, formatDate, formatNumber, isConnersQuestionnaire } from '../../lib/format';
 import type { Assessment } from '../../lib/types';
 import { Button } from '../ui/Button';
 import { Card, CardHeader } from '../ui/Card';
@@ -30,7 +30,7 @@ export function ConnersQuestionnaire({ participantId, assessments, onSaved }: {
     return () => { active = false; };
   }, []);
 
-  const attempts = assessments.filter((entry) => assessmentScores(entry).instrument === 'conners_parent_28');
+  const attempts = assessments.filter((entry) => isConnersQuestionnaire(assessmentScores(entry)));
   const existing = attempts.find((entry) => String(entry.id) === round);
   const form = forms?.find((item) => item.version === (existing?.version ?? version));
   const responses = existing ? assessmentScores(existing).responses : null;
@@ -62,7 +62,7 @@ export function ConnersQuestionnaire({ participantId, assessments, onSaved }: {
 
   return (
     <Card>
-      <CardHeader title="کانرز والدین، فرم ۲۸ سؤالی" subtitle="برای افزودن پاسخ مراقب دوم، همان نوبت ارزیابی را انتخاب کنید." />
+      <CardHeader title={form ? `کانرز والدین، فرم ${formatNumber(form.questions.length)} سؤالی` : "کانرز والدین"} subtitle="برای افزودن پاسخ مراقب دوم، همان نوبت ارزیابی را انتخاب کنید." />
       {error && <p role="alert" className="mb-3 text-error">{error}</p>}
       {forms?.length === 0 && <p>مدیر سامانه باید فرم مجاز و کلید نمره‌گذاری را در بخش مدیریت ثبت کند.</p>}
       {saved !== null && (
@@ -97,6 +97,7 @@ export function ConnersQuestionnaire({ participantId, assessments, onSaved }: {
             </div>
             {alreadySubmitted ? <p className="mt-4">پاسخ این مراقب برای این نوبت ثبت شده است.</p> : (
               <>
+                {form.instructions && <p className="mt-4 text-sm">{form.instructions}</p>}
                 <div className="my-4 space-y-3">
                   {form.questions.map((question, index) => (
                     <fieldset key={index} className="rounded-lg border border-border p-3">
@@ -114,7 +115,7 @@ export function ConnersQuestionnaire({ participantId, assessments, onSaved }: {
                   ))}
                 </div>
                 <Button type="submit" loading={saving} disabled={Object.keys(answers).length !== form.questions.length}>
-                  ثبت پاسخ‌ها ({formatNumber(Object.keys(answers).length)} از ۲۸)
+                  ثبت پاسخ‌ها ({formatNumber(Object.keys(answers).length)} از {formatNumber(form.questions.length)})
                 </Button>
               </>
             )}

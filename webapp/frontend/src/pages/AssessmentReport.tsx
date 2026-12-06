@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiErrorMessage, clinicalReportsApi, participantsApi } from '../lib/api';
-import { assessmentScores, codeLabel, formatDate, formatNumber } from '../lib/format';
+import { assessmentScores, codeLabel, formatDate, formatNumber, isConnersQuestionnaire } from '../lib/format';
 import type { Assessment, Participant } from '../lib/types';
 import { Button } from '../components/ui/Button';
 
@@ -42,11 +42,12 @@ export function AssessmentReport() {
   if (!data) return <p className="p-6">در حال بارگذاری گزارش…</p>;
   const { assessment, participant } = data;
   const scores = assessmentScores(assessment);
-  const conners = scores.instrument === 'conners_parent_28';
+  const conners = isConnersQuestionnaire(scores);
   const caregiverDomains = conners && scores.caregiver_domains && typeof scores.caregiver_domains === 'object'
     ? Object.entries(scores.caregiver_domains) : [];
   const cpt = scores.instrument === 'IVA-CPT';
   const rows = scoreEntries(conners ? scores.domains : cpt ? scores.overall : scores);
+  const caregiverTotals = scoreEntries(scores.caregiver_totals);
   return (
     <main dir="rtl" className="mx-auto max-w-3xl p-6 text-ink print:max-w-none print:p-0 print:text-black">
       <div className="mb-6 flex items-center justify-between print:hidden">
@@ -76,6 +77,16 @@ export function AssessmentReport() {
             })}
             <td>{typeof value === 'number' ? formatNumber(value) : value}</td>
           </tr>)}
+          {conners && typeof scores.raw_total === 'number' && (
+            <tr className="border-b border-border">
+              <th scope="row" className="py-2">مجموع نمرهٔ خام</th>
+              {caregiverDomains.length === 2 && caregiverDomains.map(([role]) => {
+                const total = caregiverTotals.find(([key]) => key === role)?.[1];
+                return <td key={role}>{typeof total === 'number' ? formatNumber(total) : '—'}</td>;
+              })}
+              <td>{formatNumber(scores.raw_total)}</td>
+            </tr>
+          )}
         </tbody>
       </table>
       {!rows.length && <p className="my-4">نمره‌ای برای نمایش در این گزارش ثبت نشده است.</p>}

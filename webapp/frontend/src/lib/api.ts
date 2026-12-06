@@ -288,6 +288,7 @@ export function asItems<T>(res: T[] | Paginated<T>): T[] {
 
 export interface ConnersForm {
   version: string;
+  instructions?: string | null;
   questions: string[];
   options: string[];
 }

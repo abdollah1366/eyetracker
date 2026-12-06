@@ -145,3 +145,8 @@ export function assessmentScores(assessment: Assessment): Record<string, unknown
     return {};
   }
 }
+
+
+export function isConnersQuestionnaire(scores: Record<string, unknown>): boolean {
+  return scores.instrument === 'conners_parent_26' || scores.instrument === 'conners_parent_28';
+}

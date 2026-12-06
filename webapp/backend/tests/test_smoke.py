@@ -665,7 +665,8 @@ def test_conners_caregivers_and_administrative_report(client: TestClient) -> Non
     assert client.post("/api/v1/conners/forms", headers=headers, json={**form, "questions": form["questions"][:-1]}).status_code == 422
     assert client.post("/api/v1/conners/forms", headers=headers, json=form).status_code == 201
     assert client.post("/api/v1/conners/forms", headers=headers, json=form).status_code == 409
-    definition = client.get("/api/v1/conners/forms", headers=headers).json()[0]
+    definitions = client.get("/api/v1/conners/forms", headers=headers).json()
+    definition = next(item for item in definitions if item["version"] == form["version"])
     assert len(definition["questions"]) == 28 and "domains" not in definition
 
     participant_id = _participant(client, "P-SMOKE-CONNERS")
@@ -689,3 +690,36 @@ def test_conners_caregivers_and_administrative_report(client: TestClient) -> Non
     })
     assert report.status_code == 200, report.text
     assert report.json()["total"] == 1 and report.json()["items"][0]["id"] == assessment_id
+
+
+def test_seeded_conners_26_scores_against_supplied_key(client: TestClient) -> None:
+    headers = _headers(client)
+    version = "CPRS-R:S-FA-26-WHALAVA"
+    forms = client.get("/api/v1/conners/forms", headers=headers).json()
+    form = next(item for item in forms if item["version"] == version)
+    assert len(form["questions"]) == 26 and len(form["options"]) == 4
+
+    participant_id = _participant(client, "P-SMOKE-WHALAVA-26")
+    url = f"/api/v1/participants/{participant_id}/conners"
+    father = {"version": version, "caregiver": "father", "answers": [1] * 26}
+    assert client.post(url, headers=headers, json={**father, "answers": [1] * 28}).status_code == 422
+
+    response = client.post(url, headers=headers, json=father)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    single = json.loads(data["scores_json"])
+    assert single["instrument"] == "conners_parent_26"
+    assert list(single["domains"].values()) == [6, 6, 7, 12]
+    assert single["raw_total"] == 26
+
+    mother_answers = [1] * 26
+    mother_answers[10] = 3  # Item 11 contributes to both Oppositional and ADHD Index.
+    response = client.post(url, headers=headers, json={
+        "version": version, "caregiver": "mother",
+        "assessment_id": data["id"], "answers": mother_answers,
+    })
+    assert response.status_code == 200, response.text
+    combined = json.loads(response.json()["scores_json"])
+    assert combined["mean_answers"][10] == 2
+    assert list(combined["domains"].values()) == [7, 6, 7, 13]
+    assert combined["raw_total"] == 27 and combined["caregiver_totals"] == {"father": 26, "mother": 28}

@@ -13,6 +13,9 @@ import { Spinner } from '../components/ui/Spinner';
 import { useToast } from '../components/ui/Toast';
 import { QualityBadge } from '../components/QualityBadge';
 import { ParentRatingScale } from '../components/assessments/ParentRatingScale';
+import { useAuth } from '../lib/auth';
+import { Modal } from '../components/ui/Modal';
+import { ConnersQuestionnaire } from '../components/assessments/ConnersQuestionnaire';
 import { IvaCptTest } from '../components/assessments/IvaCptTest';
 
 export function ParticipantDetail() {
@@ -23,6 +26,8 @@ export function ParticipantDetail() {
   const [loading, setLoading] = useState(true);
   const [scaleOpen, setScaleOpen] = useState(false);
   const [cptOpen, setCptOpen] = useState(false);
+  const [connersOpen, setConnersOpen] = useState(false);
+  const { hasRole } = useAuth();
   const toast = useToast();
 
   useEffect(() => {
@@ -73,6 +78,9 @@ export function ParticipantDetail() {
             <Button variant="accent" leftIcon={<Activity size={17} />} onClick={() => setCptOpen(true)}>
               تست IVA-2
             </Button>
+            {hasRole('admin', 'clinician') && (
+              <Button leftIcon={<ClipboardList size={17} />} onClick={() => setConnersOpen(true)}>اجرای کانرز</Button>
+            )}
             <Button leftIcon={<Sparkles size={17} />} onClick={() => setScaleOpen(true)}>
               تست والدین (SNAP-IV)
             </Button>
@@ -236,6 +244,15 @@ export function ParticipantDetail() {
           </ol>
         )}
       </Card>
+
+      <Modal open={connersOpen} title="اجرای کانرز والدین" size="lg" onClose={() => setConnersOpen(false)}>
+        <ConnersQuestionnaire
+          key={participant.id}
+          participantId={String(participant.id)}
+          assessments={assessments.filter((entry) => entry.participant_id === participant.id)}
+          onSaved={(saved) => setAssessments((previous) => [saved, ...previous.filter((entry) => entry.id !== saved.id)])}
+        />
+      </Modal>
 
       <ParentRatingScale
         open={scaleOpen}

@@ -108,7 +108,7 @@ export function ClinicalReportsPanel() {
         )}
       </Card>
       <Card>
-        <CardHeader title="ثبت نسخهٔ مجاز فرم کانرز" subtitle="فایل JSON فرم شامل متن ۲۸ سؤال، چهار گزینه به‌ترتیب نمرهٔ ۰ تا ۳ و کلید چهار حیطه است." />
+        <CardHeader title="ثبت نسخهٔ مجاز فرم کانرز" subtitle="فایل JSON فرم شامل متن ۲۶ یا ۲۸ سؤال، چهار گزینه به‌ترتیب نمرهٔ ۰ تا ۳ و کلید چهار حیطه است." />
         <input aria-label="فایل فرم کانرز" type="file" accept=".json,application/json" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
         <Button disabled={!file} loading={saving} onClick={register}>ثبت فرم</Button>
         {registration && <p role={registration.error ? 'alert' : 'status'} className="mt-3">{registration.message}</p>}

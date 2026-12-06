@@ -27,7 +27,8 @@ Version = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 class FormDefinition(BaseModel):
     version: Version
-    questions: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=900)]] = Field(min_length=28, max_length=28)
+    questions: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=900)]] = Field(min_length=26, max_length=28)
+    instructions: str | None = Field(default=None, max_length=1200)
     options: list[Name] = Field(min_length=4, max_length=4)
 
 
@@ -38,10 +39,18 @@ class Domain(BaseModel):
 
 class FormRegistration(FormDefinition):
     domains: list[Domain] = Field(min_length=4, max_length=4)
+    include_raw_total: bool = False
     reversed_items: list[Annotated[int, Field(ge=1, le=28)]] = Field(default_factory=list, max_length=28)
 
     @model_validator(mode="after")
     def validate_key(self):
+        count = len(self.questions)
+        if count not in (26, 28):
+            raise ValueError("فرم کانرز باید ۲۶ یا ۲۸ سؤال داشته باشد.")
+        if any(index > count for domain in self.domains for index in domain.items) or any(
+            index > count for index in self.reversed_items
+        ):
+            raise ValueError("شمارهٔ سؤال در کلید از تعداد سؤال‌های فرم بیشتر است.")
         if len(set(self.options)) != 4 or len({domain.name for domain in self.domains}) != 4:
             raise ValueError("نام حیطه‌ها و گزینه‌های پاسخ باید یکتا باشند.")
         if any(len(set(domain.items)) != len(domain.items) for domain in self.domains):
@@ -54,7 +63,7 @@ class FormRegistration(FormDefinition):
 class ResponseSubmission(BaseModel):
     version: Version
     caregiver: Literal["father", "mother"]
-    answers: list[Annotated[int, Field(strict=True, ge=0, le=3)]] = Field(min_length=28, max_length=28)
+    answers: list[Annotated[int, Field(strict=True, ge=0, le=3)]] = Field(min_length=26, max_length=28)
     assessment_id: int | None = Field(default=None, gt=0)
 
 
@@ -83,22 +92,30 @@ def list_forms(db: Session = Depends(get_db), current: User = Depends(require_cl
 
 
 def score_responses(form: FormRegistration, responses: dict[str, list[int]]) -> dict:
-    def domains_for(answers: list[float]) -> dict[str, float]:
-        scored = [3 - value if index in form.reversed_items else value for index, value in enumerate(answers, 1)]
+    def item_scores(answers: list[int] | list[float]) -> list[float]:
+        return [3 - value if index in form.reversed_items else value for index, value in enumerate(answers, 1)]
+
+    def domains_for(scored: list[float]) -> dict[str, float]:
         return {
             domain.name: round(sum(scored[index - 1] for index in domain.items), 2)
             for domain in form.domains
         }
 
     averaged = [mean(values) for values in zip(*responses.values(), strict=True)]
-    return {
-        "instrument": "conners_parent_28",
+    combined_scores = item_scores(averaged)
+    caregiver_scores = {role: item_scores(answers) for role, answers in responses.items()}
+    result = {
+        "instrument": f"conners_parent_{len(form.questions)}",
         "responses": responses,
         "informants": len(responses),
         "mean_answers": averaged,
-        "domains": domains_for(averaged),
-        "caregiver_domains": {role: domains_for(answers) for role, answers in responses.items()},
+        "domains": domains_for(combined_scores),
+        "caregiver_domains": {role: domains_for(scored) for role, scored in caregiver_scores.items()},
     }
+    if form.include_raw_total:
+        result["raw_total"] = round(sum(combined_scores), 2)
+        result["caregiver_totals"] = {role: round(sum(scored), 2) for role, scored in caregiver_scores.items()}
+    return result
 
 
 @router.post("/participants/{participant_id}/conners", response_model=AssessmentOut)
@@ -117,6 +134,8 @@ def submit_conners(
     if form is None:
         raise HTTPException(404, "نسخهٔ فرم پیدا نشد.")
     definition = FormRegistration.model_validate_json(form.definition_json)
+    if len(payload.answers) != len(definition.questions):
+        raise HTTPException(422, "همهٔ سؤال‌های نسخهٔ انتخاب‌شده باید پاسخ داده شوند.")
     responses = {}
     if payload.assessment_id is None:
         assessment = Assessment(participant_id=participant_id, kind="CONNERS", version=form.version)
@@ -126,7 +145,7 @@ def submit_conners(
         if assessment is None or assessment.participant_id != participant_id or assessment.kind != "CONNERS":
             raise HTTPException(404, "نوبت ارزیابی پیدا نشد.")
         previous = json.loads(assessment.scores_json)
-        if assessment.version != form.version or previous.get("instrument") != "conners_parent_28":
+        if assessment.version != form.version or previous.get("instrument") != f"conners_parent_{len(definition.questions)}":
             raise HTTPException(409, "نسخهٔ فرم با این نوبت ارزیابی هم‌خوانی ندارد.")
         responses = previous["responses"]
     if payload.caregiver in responses and responses[payload.caregiver] != payload.answers:
