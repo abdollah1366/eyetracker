@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Headphones, Monitor, Play, Volume2 } from 'lucide-react';
+import { Headphones, Monitor, Play } from 'lucide-react';
 import { apiErrorMessage, cptApi } from '../../lib/api';
 import { assessmentScores, formatNumber } from '../../lib/format';
 import type { Assessment, CptProtocol, CptTrial, CptTrialResult } from '../../lib/types';
@@ -29,7 +29,6 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
   const [total, setTotal] = useState(0);
   const [saved, setSaved] = useState<Assessment | null>(null);
   const [error, setError] = useState('');
-  const [checkingAudio, setCheckingAudio] = useState(false);
 
   const runId = useRef(0);
   const runPending = useRef(false);
@@ -49,7 +48,6 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
     setPhase('intro');
     setSaved(null);
     setError('');
-    setCheckingAudio(false);
     return () => {
       runId.current += 1;
       runPending.current = false;
@@ -68,7 +66,7 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
     await audio.resume();
     clips.current ??= Promise.all(
       ([1, 2] as const).map(async (digit) => {
-        const response = await fetch(`${import.meta.env.BASE_URL}audio/cpt/${digit}.wav`);
+        const response = await fetch(`${import.meta.env.BASE_URL}audio/cpt/${digit}.mp3`);
         if (!response.ok) throw new Error('فایل صوتی دریافت نشد.');
         return audio.decodeAudioData(await response.arrayBuffer());
       }),
@@ -90,20 +88,6 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
     };
     node.start();
     source.current = node;
-  };
-
-  const preview = async (digit: Digit) => {
-    const id = runId.current;
-    setCheckingAudio(true);
-    setError('');
-    try {
-      const { audio, buffers } = await prepareAudio();
-      if (runId.current === id) play(audio, buffers[digit]);
-    } catch {
-      if (runId.current === id) setError('صدا در دسترس نیست. خروجی صدا و دسترسی مرورگر را بررسی کنید.');
-    } finally {
-      if (runId.current === id) setCheckingAudio(false);
-    }
   };
 
   const recordResponse = useCallback(() => {
@@ -178,7 +162,7 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
     } catch {
       if (alive()) {
         runPending.current = false;
-        setError('آزمون بدون فایل‌های صوتی آغاز نمی‌شود. ابتدا صدای یک و دو را آزمایش کنید.');
+        setError('فایل‌های صوتی آماده نشدند. صفحه را تازه کنید و دوباره روی «شروع آزمون» بزنید.');
         setPhase('intro');
       }
       return;
@@ -249,9 +233,7 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
             <div className="rounded-xl border border-border p-4"><Headphones className="mb-2 text-accent" size={20} /><p>شنیداری: واژهٔ «یک» یا «دو» پخش می‌شود.</p></div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" disabled={checkingAudio} leftIcon={<Volume2 size={16} />} onClick={() => void preview(1)}>پخش نمونهٔ «یک»</Button>
-            <Button variant="secondary" disabled={checkingAudio} leftIcon={<Volume2 size={16} />} onClick={() => void preview(2)}>پخش نمونهٔ «دو»</Button>
-            <Button disabled={checkingAudio} leftIcon={<Play size={16} />} onClick={() => void start()}>شروع آزمون</Button>
+            <Button leftIcon={<Play size={16} />} onClick={() => void start()}>شروع آزمون</Button>
           </div>
         </div>
       )}
