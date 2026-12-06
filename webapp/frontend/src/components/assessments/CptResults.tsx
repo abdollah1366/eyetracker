@@ -9,7 +9,7 @@ const metrics = [
   { title: 'نسبت پاسخ اشتباه به ۲', key: 'false_alarm_rate', percent: true },
   { title: 'میانگین زمان واکنش درست (میلی‌ثانیه)', key: 'mean_hit_rt_ms', minHits: 1 },
   { title: 'پراکندگی زمان واکنش درست (میلی‌ثانیه)', key: 'rt_sd_ms', minHits: 2 },
-  { title: 'دفعات محرک با بیش از یک کلیک', key: 'multiple_responses' },
+  { title: 'محرک‌هایی با بیش از یک پاسخ', key: 'multiple_responses' },
 ] as const;
 
 export function CptResults({ scores }: { scores: Record<string, unknown> }) {

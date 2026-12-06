@@ -16,7 +16,14 @@ const practiceTrials: CptTrial[] = [
   { index: 1, modality: 'visual', digit: 2 },
   { index: 2, modality: 'auditory', digit: 2 },
   { index: 3, modality: 'auditory', digit: 1 },
+  { index: 4, modality: 'visual', digit: 2 },
+  { index: 5, modality: 'visual', digit: 1 },
+  { index: 6, modality: 'auditory', digit: 1 },
+  { index: 7, modality: 'auditory', digit: 2 },
 ];
+const PRACTICE_DURATION_MS = 30_000;
+const PRACTICE_SLOT_MS = PRACTICE_DURATION_MS / practiceTrials.length;
+const PRACTICE_FEEDBACK_MS = 1_250;
 type Run = { protocol: CptProtocol; results: CptTrialResult[]; assessedAt: string };
 const delay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -37,6 +44,8 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState<{ correct: boolean; message: string } | null>(null);
   const [practiceScore, setPracticeScore] = useState(0);
+  const [practiceStartedAt, setPracticeStartedAt] = useState(0);
+  const [practiceSeconds, setPracticeSeconds] = useState(30);
 
   const runId = useRef(0);
   const runPending = useRef(false);
@@ -102,6 +111,17 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
     return () => document.removeEventListener('visibilitychange', visibility);
   }, [phase, closeAudio]);
 
+  useEffect(() => {
+    if (phase !== 'practice') return;
+    const update = () => {
+      const remaining = PRACTICE_DURATION_MS - (performance.now() - practiceStartedAt);
+      setPracticeSeconds(Math.max(0, Math.ceil(remaining / 1000)));
+    };
+    update();
+    const timer = window.setInterval(update, 100);
+    return () => window.clearInterval(timer);
+  }, [phase, practiceStartedAt]);
+
   const submit = async (run: Run, id: number) => {
     setError('');
     setPhase('saving');
@@ -149,7 +169,7 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
       if (!alive()) return;
       const trials = protocol?.trials ?? practiceTrials;
       const stimulusDuration = protocol?.stimulus_duration_ms ?? 1000;
-      const duration = stimulusDuration + (protocol?.inter_trial_interval_ms ?? 1500);
+      const mainResponseWindow = stimulusDuration + (protocol?.inter_trial_interval_ms ?? 0);
       setTotal(trials.length);
       if (protocol) {
         setPhase('countdown');
@@ -158,6 +178,11 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
           await delay(1000);
           if (!alive()) return;
         }
+      }
+      const practiceStart = performance.now();
+      if (practice) {
+        setPracticeStartedAt(practiceStart);
+        setPracticeSeconds(PRACTICE_DURATION_MS / 1000);
       }
       setPhase(practice ? 'practice' : 'running');
 
@@ -177,11 +202,13 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
         }
         if (!alive()) return;
         const started = performance.now();
-        active.current = { result, started, duration };
-        await delay(stimulusDuration);
+        const practiceSlotEnd = practiceStart + (stimulus.index + 1) * PRACTICE_SLOT_MS;
+        const responseEnd = practice ? practiceSlotEnd - PRACTICE_FEEDBACK_MS : started + mainResponseWindow;
+        active.current = { result, started, duration: Math.max(0, responseEnd - started) };
+        await delay(Math.min(stimulusDuration, Math.max(0, responseEnd - started)));
         if (!alive()) return;
         setShowing(false);
-        await delay(Math.max(0, duration - (performance.now() - started)));
+        await delay(Math.max(0, responseEnd - performance.now()));
         if (!alive()) return;
         active.current = null;
 
@@ -192,9 +219,9 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
             correct,
             message: correct
               ? (stimulus.digit === 1 ? 'درست است. برای یک پاسخ می‌دهیم.' : 'درست است. برای دو صبر می‌کنیم.')
-              : (stimulus.digit === 1 ? 'این محرک یک بود. روی «پاسخ» کلیک کنید.' : 'این محرک دو بود. نباید کلیک کنید.'),
+              : (stimulus.digit === 1 ? 'این محرک یک بود. کلید Space را بزنید.' : 'این محرک دو بود. نباید Space را بزنید.'),
           });
-          await delay(1300);
+          await delay(Math.max(0, practiceSlotEnd - performance.now()));
           if (!alive()) return;
           setFeedback(null);
         }
@@ -233,16 +260,16 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
       {phase === 'intro' && (
         <div className="space-y-5">
           <div className="rounded-xl border border-primary/25 bg-primary-soft/40 p-4">
-            <p className="font-bold">اگر ۱ را دیدید یا «یک» را شنیدید، کلیک کنید.</p>
+            <p className="font-bold">اگر ۱ را دیدید یا «یک» را شنیدید، کلید Space را بزنید.</p>
             <p className="mt-2">اگر ۲ را دیدید یا «دو» را شنیدید، صبر کنید.</p>
-            <p className="mt-2 text-sm text-ink-muted">برای پاسخ روی دکمهٔ «پاسخ» کلیک کنید یا کلید فاصله را بزنید.</p>
+            <p className="mt-2 text-sm text-ink-muted">پیش از آزمون اصلی، یک تمرین ۳۰ ثانیه‌ای انجام می‌دهید.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-border p-4"><Monitor className="mb-2 text-primary" size={20} /><p>دیداری: رقم روی صفحه ظاهر می‌شود.</p></div>
             <div className="rounded-xl border border-border p-4"><Headphones className="mb-2 text-accent" size={20} /><p>شنیداری: واژهٔ «یک» یا «دو» پخش می‌شود.</p></div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button leftIcon={<Play size={16} />} onClick={() => void start(true)}>شروع تمرین</Button>
+            <Button leftIcon={<Play size={16} />} onClick={() => void start(true)}>شروع تمرین ۳۰ ثانیه‌ای</Button>
           </div>
         </div>
       )}
@@ -261,7 +288,9 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
         <div className="space-y-4">
           <div className="flex items-center justify-between text-sm text-ink-muted">
             <span>{phase === 'practice' ? 'تمرین · ' : ''}{trial?.modality === 'auditory' ? 'بخش شنیداری' : 'بخش دیداری'}</span>
-            <span>{formatNumber((trial?.index ?? -1) + 1)} از {formatNumber(total)}</span>
+            <span>{phase === 'practice'
+              ? `${formatNumber(practiceSeconds)} ثانیه باقی‌مانده`
+              : `${formatNumber((trial?.index ?? -1) + 1)} از ${formatNumber(total)}`}</span>
           </div>
           <div data-testid="cpt-stimulus" className="grid min-h-64 select-none place-items-center rounded-xl border border-border bg-surface-2/30">
             {feedback ? (
@@ -272,15 +301,9 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
               <Headphones className="text-ink-subtle" size={48} aria-label="بخش شنیداری" />
             ) : <span className="text-4xl text-ink-subtle">+</span>}
           </div>
-          <button type="button" disabled={Boolean(feedback)} className="mx-auto block h-16 w-full max-w-sm rounded-xl bg-primary text-lg font-bold text-white disabled:opacity-50"
-            onPointerDown={(event) => {
-              if (event.button !== 0 || !event.isPrimary) return;
-              event.preventDefault();
-              recordResponse();
-            }}
-            onClick={(event) => { if (event.detail === 0) recordResponse(); }}>
-            پاسخ
-          </button>
+          <p className="text-center text-sm text-ink-muted">
+            برای ۱ <kbd className="rounded border border-border px-2 py-1 font-semibold">Space</kbd> را بزنید. برای ۲ صبر کنید.
+          </p>
         </div>
       )}
       {phase === 'practiceDone' && (

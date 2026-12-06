@@ -1,5 +1,5 @@
-import oneUrl from '../../assets/cpt/1.wav?url';
-import twoUrl from '../../assets/cpt/2.wav?url';
+import oneUrl from '../../assets/cpt/yek_farsi.mp3?url';
+import twoUrl from '../../assets/cpt/do_farsi.mp3?url';
 
 type Digit = 1 | 2;
 const AUDIO_WAIT_MS = 4000;
