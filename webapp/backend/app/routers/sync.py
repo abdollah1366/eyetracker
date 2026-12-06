@@ -8,12 +8,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import ValidationError
-from sqlalchemy.orm import Session
+from sqlalchemy import String, and_, cast, or_, select
+from sqlalchemy.orm import Query, Session
 
 from app.audit import log_action
 from app.db import get_db
-from app.models import Assessment, Clinic, Participant, SyncEvent, User
-from app.routers.sessions import _get_session, add_samples_core, complete_session_core, create_session_core
+from app.models import Assessment, Clinic, EyeTrackingSession, Participant, SyncEvent, User
+from app.routers.assessments import get_scoped_participant
+from app.routers.sessions import get_scoped_session, add_samples_core, complete_session_core, create_session_core
 from app.schemas import (
     AssessmentCreate,
     CompleteRequest,
@@ -65,8 +67,7 @@ def _create_assessment(db: Session, payload: dict[str, Any], actor: User) -> int
     participant_id = payload.get("participant_id")
     if not isinstance(participant_id, int):
         raise ValueError("participant_id is required")
-    if db.get(Participant, participant_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Participant not found")
+    get_scoped_participant(db, participant_id, actor)
     data = AssessmentCreate(**{k: v for k, v in payload.items() if k != "participant_id"})
     assessment = Assessment(
         participant_id=participant_id,
@@ -111,7 +112,7 @@ def _dispatch(db: Session, event: SyncEventIn, actor: User) -> int:
         session_id = payload.get("session_id")
         if not isinstance(session_id, int):
             raise ValueError("session_id is required")
-        session = _get_session(db, session_id, actor)
+        session = get_scoped_session(db, session_id, actor)
         if event_type == "ADD_SAMPLES":
             add_samples_core(
                 db,
@@ -132,6 +133,35 @@ def _dispatch(db: Session, event: SyncEventIn, actor: User) -> int:
     raise ValueError(f"Unsupported sync event type: {event.type}")
 
 
+def _visible_events(db: Session, actor: User) -> Query[SyncEvent]:
+    query = db.query(SyncEvent)
+    if actor.role == "admin":
+        return query
+
+    participants = select(cast(Participant.id, String)).where(Participant.clinic_id == actor.clinic_id)
+    assessments = (
+        select(cast(Assessment.id, String))
+        .join(Participant)
+        .where(Participant.clinic_id == actor.clinic_id)
+    )
+    sessions = (
+        select(cast(EyeTrackingSession.id, String))
+        .join(Participant)
+        .where(Participant.clinic_id == actor.clinic_id)
+    )
+    return query.filter(or_(
+        and_(SyncEvent.type.in_(("PARTICIPANT_CREATE", "CREATE_PARTICIPANT")), SyncEvent.resource_id.in_(participants)),
+        and_(SyncEvent.type.in_(("ASSESSMENT_CREATE", "CREATE_ASSESSMENT")), SyncEvent.resource_id.in_(assessments)),
+        and_(
+            SyncEvent.type.in_((
+                "SESSION_CREATE", "CREATE_SESSION", "SESSION_SAMPLES", "ADD_SAMPLES",
+                "SESSION_COMPLETE", "COMPLETE_SESSION",
+            )),
+            SyncEvent.resource_id.in_(sessions),
+        ),
+    ))
+
+
 @router.post("/sync/batch", response_model=SyncBatchResponse)
 def sync_batch(
     payload: SyncBatchIn,
@@ -143,13 +173,19 @@ def sync_batch(
         db.rollback()  # clear any state left by a previously failed event
         existing = db.get(SyncEvent, event.idempotency_key)
         if existing is not None:
-            results.append(
-                SyncResultItem(
+            visible = _visible_events(db, current).filter(SyncEvent.idempotency_key == event.idempotency_key).first()
+            if visible is None or visible.type != event.type:
+                results.append(SyncResultItem(
+                    idempotency_key=event.idempotency_key,
+                    status="error",
+                    message="Idempotency key conflict",
+                ))
+            else:
+                results.append(SyncResultItem(
                     idempotency_key=event.idempotency_key,
                     status="duplicate",
-                    resource_id=existing.resource_id,
-                )
-            )
+                    resource_id=visible.resource_id,
+                ))
             continue
         try:
             resource_id = _dispatch(db, event, current)
@@ -157,7 +193,10 @@ def sync_batch(
                 SyncEvent(
                     idempotency_key=event.idempotency_key,
                     type=event.type,
-                    payload_json=json.dumps(event.payload, ensure_ascii=False, default=str),
+                    payload_json=(
+                        None if event.type in {"SESSION_SAMPLES", "ADD_SAMPLES"}
+                        else json.dumps(event.payload, ensure_ascii=False, default=str)
+                    ),
                     resource_id=str(resource_id),
                     status="processed",
                 )
@@ -205,7 +244,7 @@ def sync_status(
     db: Session = Depends(get_db),
     current: User = Depends(get_current_user),
 ) -> SyncStatus:
-    rows = db.query(SyncEvent).order_by(SyncEvent.created_at.desc()).all()
+    rows = _visible_events(db, current).order_by(SyncEvent.created_at.desc()).all()
     by_type: dict[str, int] = {}
     for row in rows:
         by_type[row.type] = by_type.get(row.type, 0) + 1

@@ -8,7 +8,9 @@ Usage:
 import argparse
 import csv
 import json
+import re
 import time
+from uuid import uuid4
 
 import cv2
 
@@ -45,6 +47,9 @@ def main():
     ap.add_argument('--duration', type=float, default=STIMULUS_DURATION_SEC)
     args = ap.parse_args()
 
+    if not re.fullmatch(r"[\w-]{1,80}", args.participant_id):
+        ap.error("participant ID must contain 1–80 letters, digits, underscores, or hyphens")
+
     cal = load_calibration()
     if not cal:
         raise RuntimeError('No calibration found. Run screen_calibrator.py first.')
@@ -56,7 +61,7 @@ def main():
         raise RuntimeError('Webcam could not be opened.')
     engine = GazeEngine(args.camera)
     q = QualityMonitor()
-    out = DATA_DIR / f'{args.participant_id}_eye.csv'
+    out = DATA_DIR / f'{args.participant_id}_{uuid4().hex}_eye.csv'
 
     rows = []
     win = 'ADHD Eye Tracking'
@@ -107,7 +112,7 @@ def main():
         engine.close()
         cv2.destroyAllWindows()
 
-    with open(out, 'w', newline='', encoding='utf-8') as f:
+    with open(out, 'x', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
         w.writerow(['participant_id', 'label', 'timestamp', 'stimulus', 'frame_id',
                     'gaze_x', 'gaze_y', 'gaze_valid',
@@ -119,7 +124,7 @@ def main():
     out.with_suffix('.quality.json').write_text(
         json.dumps(quality, ensure_ascii=False, indent=2), encoding='utf-8'
     )
-    print(json.dumps({'data_file': str(out), 'quality': quality}, ensure_ascii=False, indent=2))
+    print(json.dumps({'data_file': str(out), 'quality': quality}, ensure_ascii=False))
 
 
 if __name__ == '__main__':

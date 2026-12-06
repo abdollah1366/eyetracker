@@ -10,7 +10,8 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import ValidationInfo, field_validator
+from sqlalchemy.engine import URL
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,7 +20,9 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_file=".env",
+        hide_input_in_errors=True,
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
         extra="ignore",
         case_sensitive=False,
     )
@@ -28,7 +31,7 @@ class Settings(BaseSettings):
     # Database
     # ------------------------------------------------------------------
     POSTGRES_USER: str = "eye_tracker"
-    POSTGRES_PASSWORD: str = "change_me"
+    POSTGRES_PASSWORD: str | None = None
     POSTGRES_DB: str = "eye_tracker"
     POSTGRES_HOST: str = "postgres"
     POSTGRES_PORT: int = 5432
@@ -38,7 +41,7 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     # Security
     # ------------------------------------------------------------------
-    JWT_SECRET: str = "change_this_to_a_long_random_secret"
+    JWT_SECRET: str
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -52,7 +55,7 @@ class Settings(BaseSettings):
 
     # Seed credentials (used only when the database has no admin user).
     ADMIN_EMAIL: str = "admin@example.com"
-    ADMIN_PASSWORD: str = "change_me"
+    ADMIN_PASSWORD: str | None = None
     ADMIN_NAME: str = "System Administrator"
     DEFAULT_CLINIC_NAME: str = "Default Clinic"
     DEFAULT_CLINIC_CODE: str = "DEFAULT"
@@ -71,6 +74,19 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     STIMULUS_TARGET: int = 9
     STIMULUS_DURATION_SEC: float = 10.0
+
+    @field_validator("JWT_SECRET", "ADMIN_PASSWORD", "POSTGRES_PASSWORD")
+    @classmethod
+    def _validate_credentials(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is None:
+            return value
+        minimum_length = 32 if info.field_name == "JWT_SECRET" else 12
+        if len(value.strip()) < minimum_length or value in {
+            "change_this_to_a_long_random_secret",
+            "local-dev-secret-change-me",
+        }:
+            raise ValueError(f"{info.field_name} must be a non-default secret of at least {minimum_length} characters")
+        return value
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
@@ -92,10 +108,16 @@ class Settings(BaseSettings):
         """Effective SQLAlchemy URL (explicit DATABASE_URL wins)."""
         if self.DATABASE_URL:
             return self.DATABASE_URL
-        return (
-            f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
-        )
+        if not self.POSTGRES_PASSWORD:
+            raise ValueError("Set POSTGRES_PASSWORD or DATABASE_URL")
+        return URL.create(
+            "postgresql+psycopg",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
 
     @property
     def artifacts_path(self) -> Path:

@@ -31,7 +31,7 @@ from app.services.rating_scales import (
 router = APIRouter(prefix="/api/v1", tags=["assessments"])
 
 
-def _scoped_participant(db: Session, participant_id: int, current: User) -> Participant:
+def get_scoped_participant(db: Session, participant_id: int, current: User) -> Participant:
     """A non-admin may only access participants of their own clinic."""
     participant = db.get(Participant, participant_id)
     if participant is None or (
@@ -61,7 +61,7 @@ def create_parent_rating(
     current: User = Depends(require_clinician),
 ) -> AssessmentOut:
     """Persist raw answers + server-computed scores onto the participant record."""
-    _scoped_participant(db, participant_id, current)
+    get_scoped_participant(db, participant_id, current)
     answers = {answer.item_id: answer.value for answer in payload.answers}
     scores = score_snap4(answers)
 
@@ -109,7 +109,7 @@ def create_iva_cpt(
     current: User = Depends(require_clinician),
 ) -> AssessmentOut:
     """Score a CPT run and auto-save it onto the participant as kind=IVA2."""
-    _scoped_participant(db, participant_id, current)
+    get_scoped_participant(db, participant_id, current)
     raw_results = [item.model_dump() for item in payload.results]
     scores = score_cpt(raw_results)
 

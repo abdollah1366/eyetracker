@@ -31,14 +31,14 @@ def run_calibration(camera_index=CAMERA_INDEX):
             cv2.putText(canvas,'Calibration: look at the green point', (40,60),cv2.FONT_HERSHEY_SIMPLEX,1,(255,255,255),2)
             cv2.imshow(win,canvas); key=cv2.waitKey(1)&255
             if key==27: engine.close(); cap.release(); cv2.destroyAllWindows(); return None
-            d=engine.extract(frame)
+            d=engine.extract(frame) if ret else None
             if d and time.time()>=settle: samples.append(d['feature'])
         if samples:
             features.append(np.median(np.asarray(samples),axis=0)); targets.append(target)
     engine.close(); cap.release(); cv2.destroyAllWindows()
     if len(features)<MIN_CALIBRATION_POINTS: raise RuntimeError(f'Calibration failed: only {len(features)} valid points.')
     coef,mean_err,med_err=fit_gaze_mapping(features,targets)
-    payload={'screen_width':sw,'screen_height':sh,'coef':coef.tolist(),'mean_error_px':mean_err,'median_error_px':med_err,'points':len(features),'created_at':time.time()}
+    payload={'screen_width':sw,'screen_height':sh,'coef':coef.tolist(),'mean_error_px':mean_err,'median_error_px':med_err,'points':len(features),'error_method':'leave_one_out','created_at':time.time()}
     CAL_FILE.write_text(json.dumps(payload,indent=2),encoding='utf-8')
     return payload
 

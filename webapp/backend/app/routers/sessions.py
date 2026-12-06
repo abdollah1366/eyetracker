@@ -66,7 +66,7 @@ def _json_dict(value: str | None) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-def _get_session(db: Session, session_id: int, current: User) -> EyeTrackingSession:
+def get_scoped_session(db: Session, session_id: int, current: User) -> EyeTrackingSession:
     session = (
         db.query(EyeTrackingSession)
         .join(Participant, EyeTrackingSession.participant_id == Participant.id)
@@ -75,8 +75,7 @@ def _get_session(db: Session, session_id: int, current: User) -> EyeTrackingSess
     )
     if session is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
-    allowed = scoped_clinic_id(current, None)
-    if allowed is not None and session.participant.clinic_id != allowed:
+    if current.role != "admin" and session.participant.clinic_id != current.clinic_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
     return session
 
@@ -120,7 +119,7 @@ def create_session_core(db: Session, payload: SessionCreate, actor: User) -> Eye
         .first()
     )
     if existing is not None:
-        return existing
+        return get_scoped_session(db, existing.id, actor)
 
     participant = db.get(Participant, payload.participant_id)
     if participant is None:
@@ -176,6 +175,7 @@ def add_samples_core(db: Session, session: EyeTrackingSession, payload: SampleBa
         **({"brightness": partial_brightness} if partial_brightness is not None else {}),
     }
 
+    timestamp_scale = 0.001 if payload.timestamp_unit == "ms" else 1.0
     for sample in payload.samples:
         is_valid = bool(sample.gaze_valid)
         # Off-screen is independent: detected gaze outside the viewport is NOT
@@ -187,7 +187,7 @@ def add_samples_core(db: Session, session: EyeTrackingSession, payload: SampleBa
             GazeSample(
                 session_id=session.id,
                 stimulus=payload.stimulus,
-                timestamp=sample.timestamp,
+                timestamp=sample.timestamp * timestamp_scale if sample.timestamp is not None else None,
                 frame_id=sample.frame_id,
                 gaze_x=sample.gaze_x,
                 gaze_y=sample.gaze_y,
@@ -336,7 +336,7 @@ def list_sessions(
         Participant, EyeTrackingSession.participant_id == Participant.id
     )
     allowed = scoped_clinic_id(current, clinic_id)
-    if allowed is not None:
+    if current.role != "admin" or allowed is not None:
         query = query.filter(Participant.clinic_id == allowed)
     if participant_id is not None:
         query = query.filter(EyeTrackingSession.participant_id == participant_id)
@@ -364,8 +364,8 @@ def create_session(
     db: Session = Depends(get_db),
     current: User = Depends(require_clinician),
 ) -> SessionOut:
-    session = create_session_core(db, payload, current)
     try:
+        session = create_session_core(db, payload, current)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -375,7 +375,7 @@ def create_session(
             .first()
         )
         if duplicate is not None:
-            return SessionOut.model_validate(duplicate)
+            return SessionOut.model_validate(get_scoped_session(db, duplicate.id, current))
         raise
     return SessionOut.model_validate(session)
 
@@ -387,7 +387,7 @@ def add_samples(
     db: Session = Depends(get_db),
     current: User = Depends(require_clinician),
 ) -> SamplesAccepted:
-    session = _get_session(db, session_id, current)
+    session = get_scoped_session(db, session_id, current)
     accepted = add_samples_core(db, session, payload, current)
     db.commit()
     return SamplesAccepted(accepted=accepted)
@@ -400,7 +400,7 @@ def complete_session(
     db: Session = Depends(get_db),
     current: User = Depends(require_clinician),
 ) -> SessionCompleteOut:
-    session = _get_session(db, session_id, current)
+    session = get_scoped_session(db, session_id, current)
     result = complete_session_core(db, session, payload, current)
     db.commit()
     return result
@@ -412,7 +412,7 @@ def get_session(
     db: Session = Depends(get_db),
     current: User = Depends(get_current_user),
 ) -> SessionDetailOut:
-    session = _get_session(db, session_id, current)
+    session = get_scoped_session(db, session_id, current)
     quality = (
         QualityReportOut.model_validate(session.quality) if session.quality is not None else None
     )
@@ -474,7 +474,7 @@ def session_heatmap(
     db: Session = Depends(get_db),
     current: User = Depends(get_current_user),
 ) -> list[HeatmapPoint]:
-    session = _get_session(db, session_id, current)
+    session = get_scoped_session(db, session_id, current)
     grouped: dict[str, list[list[float]]] = {}
     for sample in session.samples:
         if not sample.gaze_valid or sample.gaze_x is None or sample.gaze_y is None:
@@ -507,7 +507,7 @@ def global_heatmap(
         .filter(GazeSample.gaze_x.isnot(None), GazeSample.gaze_y.isnot(None))
     )
     clinic_id = scoped_clinic_id(current, None)
-    if clinic_id is not None:
+    if current.role != "admin" or clinic_id is not None:
         query = query.join(Participant, EyeTrackingSession.participant_id == Participant.id).filter(
             Participant.clinic_id == clinic_id
         )
@@ -525,7 +525,7 @@ def session_events(
     db: Session = Depends(get_db),
     current: User = Depends(get_current_user),
 ) -> SessionEventsOut:
-    session = _get_session(db, session_id, current)
+    session = get_scoped_session(db, session_id, current)
     ordered = sorted(session.events, key=lambda item: item.id)
     safe_skip, safe_limit = max(skip, 0), min(max(limit, 1), 500)
     page = ordered[safe_skip : safe_skip + safe_limit]

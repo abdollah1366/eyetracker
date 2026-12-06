@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
+from app.routers.sessions import get_scoped_session
 from app.schemas import ReportOut
 from app.security import get_current_user
 from app.services import report as report_service
@@ -22,6 +23,7 @@ def session_report_pdf(
     current: User = Depends(get_current_user),
 ) -> Response:
     """Return a real PDF, or a printable HTML page if PDF rendering fails."""
+    get_scoped_session(db, session_id, current)
     report = report_service.build_report(db, session_id)
     if report is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
@@ -41,6 +43,7 @@ def session_report(
     db: Session = Depends(get_db),
     current: User = Depends(get_current_user),
 ) -> ReportOut:
+    get_scoped_session(db, session_id, current)
     report = report_service.build_report(db, session_id)
     if report is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")

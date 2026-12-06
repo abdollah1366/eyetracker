@@ -100,18 +100,25 @@ def polynomial_design(X, order=GAZE_MODEL_ORDER):
 
 
 def fit_gaze_mapping(features, screen_xy):
-    """Least-squares fit of eye features -> (screen_x, screen_y). Returns
-    the coefficients plus mean/median fit error in pixels (diagnostic only;
-    real calibration-quality numbers come from a held-out validation pass)."""
-    X = polynomial_design(np.asarray(features), GAZE_MODEL_ORDER)
+    """Fit the gaze mapping and estimate error on held-out calibration points."""
+    X = polynomial_design(features)
     Y = np.asarray(screen_xy, dtype=float)
+    errors = []
+    for index in range(len(X)):
+        train = np.arange(len(X)) != index
+        coef, _, rank, _ = np.linalg.lstsq(X[train], Y[train], rcond=None)
+        if rank < X.shape[1]:
+            raise ValueError("Calibration targets did not produce sufficiently distinct gaze measurements.")
+        errors.append(np.linalg.norm(X[index] @ coef - Y[index]))
+
     coef, *_ = np.linalg.lstsq(X, Y, rcond=None)
-    pred = X @ coef
-    err = np.sqrt(((pred - Y) ** 2).sum(axis=1))
-    return coef, float(np.mean(err)), float(np.median(err))
+    return coef, float(np.mean(errors)), float(np.median(errors))
 
 
 def predict_screen(feature, coef):
-    p = polynomial_design(np.asarray(feature).reshape(1, -1), GAZE_MODEL_ORDER)
-    xy = p @ np.asarray(coef)
+    coef = np.asarray(coef)
+    feature = np.asarray(feature).reshape(1, -1)
+    # Older calibration files contain quadratic mappings.
+    order = 1 if coef.shape[0] == feature.shape[1] + 1 else 2
+    xy = polynomial_design(feature, order) @ coef
     return float(xy[0, 0]), float(xy[0, 1])

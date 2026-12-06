@@ -183,7 +183,7 @@ def evaluate_quality(
     tracking_loss_count = 0
     brightness_values: list[float] = []
     per_bucket: dict[str, dict[str, Any]] = {}
-    timestamped: list[tuple[float, bool]] = []
+    timestamped: dict[str, list[tuple[float, bool]]] = {}
 
     for sample in all_samples:
         is_valid = bool(_get(sample, "gaze_valid", False))
@@ -204,7 +204,7 @@ def evaluate_quality(
         ts = _get(sample, "timestamp", None)
         if ts is not None:
             try:
-                timestamped.append((float(ts), is_valid))
+                timestamped.setdefault(stimulus, []).append((float(ts), is_valid))
             except (TypeError, ValueError):
                 pass
 
@@ -244,8 +244,10 @@ def evaluate_quality(
         mean_brightness = 0.0
         brightness_cv = 0.0
 
-    timestamped.sort(key=lambda item: item[0])
-    max_gap = _max_tracking_gap(timestamped)
+    max_gap = max(
+        (_max_tracking_gap(sorted(samples)) for samples in timestamped.values()),
+        default=0.0,
+    )
 
     effective_cal_error = calibration_error_px
     if effective_cal_error is None:

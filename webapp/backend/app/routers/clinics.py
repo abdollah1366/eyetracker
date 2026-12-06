@@ -24,7 +24,7 @@ def list_clinics(
 ) -> ClinicList:
     query = db.query(Clinic)
     clinic_id = scoped_clinic_id(current, None)
-    if clinic_id is not None:
+    if current.role != "admin":
         query = query.filter(Clinic.id == clinic_id)
     total = query.count()
     items = (

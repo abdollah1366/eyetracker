@@ -1,7 +1,7 @@
 # Core pipeline
-numpy>=1.26,<3
-opencv-python>=4.9
-mediapipe>=0.10.14
+numpy>=1.26,<2
+opencv-contrib-python>=4.9,<4.12
+mediapipe==0.10.21
 pandas>=2.1
 scikit-learn>=1.4
 joblib>=1.3
