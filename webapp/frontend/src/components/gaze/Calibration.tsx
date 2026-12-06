@@ -233,7 +233,7 @@ export function CalibrationOverlay({
 
       <div className="absolute inset-x-0 top-0 flex items-center justify-between p-6">
         <div>
-          <p className="text-xs font-semibold text-white/60">کالیبراسیون ۵ نقطهای — چهار گوشه و مرکز</p>
+          <p className="text-xs font-semibold text-white/60">کالیبراسیون ۵ نقطه‌ای — چهار گوشه و مرکز</p>
           <p className="mt-1 text-sm font-bold">
             نقطه {index + 1} از {targets.length}
           </p>
@@ -311,7 +311,7 @@ export function CalibrationOverlay({
             }}
             className="pointer-events-auto mt-3 rounded-xl bg-success px-4 py-2 text-xs font-bold text-white shadow-lg"
           >
-            {completedRef.current ? 'ادامه به جمعآوری داده' : 'اتمام کالیبراسیون و ادامه'}
+            {completedRef.current ? 'ادامه به جمع‌آوری داده' : 'اتمام کالیبراسیون و ادامه'}
           </button>
         ) : null}
         {flowLog && flowLog.length ? (

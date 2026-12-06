@@ -129,7 +129,7 @@ export function ParentRatingScale({
       open={open}
       onClose={onClose}
       title={definition?.title_fa ?? 'پرسشنامه والدین'}
-      description={`شرکتکننده: ${participantLabel} — SNAP-IV-26`}
+      description={`شرکت‌کننده: ${participantLabel} — SNAP-IV-26`}
       size="lg"
     >
       {loading || !definition ? (
@@ -259,7 +259,7 @@ export function ParentRatingScale({
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
               className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-              placeholder="توضیحات تکمیلی درباره پاسخها…"
+              placeholder="توضیحات تکمیلی درباره پاسخ‌ها…"
             />
           </div>
 
@@ -283,7 +283,7 @@ export function ParentRatingScale({
                 loading={saving}
                 onClick={() => void submit()}
               >
-                {complete ? 'ثبت و ذخیره خودکار نتایج' : `پاسخ ${totalItems - answeredCount} سؤال باقیمانده است`}
+                {complete ? 'ثبت و ذخیره خودکار نتایج' : `پاسخ ${totalItems - answeredCount} سؤال باقی‌مانده است`}
               </Button>
             </div>
           </div>

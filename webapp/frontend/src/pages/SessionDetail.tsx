@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Download, FileBarChart2, Layers, ListChecks } from 'lucide-react';
 import { api, asItems, reportsApi, sessionsApi } from '../lib/api';
-import { codeLabel, formatDateTime, formatDecimal, formatPercent } from '../lib/format';
+import { codeLabel, formatDateTime, formatDecimal, formatNumber, formatPercent } from '../lib/format';
 import type { Session, SessionEvent, SessionReport } from '../lib/types';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -47,7 +47,7 @@ export function SessionDetail() {
   }
 
   if (!session) {
-    return <EmptyState title="دادهای ثبت نشده است" description="جلسه یافت نشد." />;
+    return <EmptyState title="داده‌ای ثبت نشده است" description="جلسه یافت نشد." />;
   }
 
   const qualityValid = session.quality?.status === 'VALID';
@@ -75,7 +75,7 @@ export function SessionDetail() {
       <PageHeader
         eyebrow={`جلسه #${session.id}`}
         title="گزارش جلسه ردیابی چشم"
-        subtitle={`گروه ${codeLabel(session.label)} — ${formatDateTime(session.started_at)}`}
+        subtitle={formatDateTime(session.started_at)}
         actions={
           <button
             type="button"
@@ -97,10 +97,6 @@ export function SessionDetail() {
               <QualityBadge status={session.status} quality={session.quality} />
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-ink-muted">گروه</span>
-              <span className="font-bold text-ink">{codeLabel(session.label)}</span>
-            </div>
-            <div className="flex items-center justify-between">
               <span className="text-ink-muted">مجموعه محرک</span>
               <span className="nums font-bold text-ink" dir="ltr">{session.stimulus_set}</span>
             </div>
@@ -112,7 +108,7 @@ export function SessionDetail() {
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader title="شاخصهای کیفیت" subtitle="مقادیر محاسبهشده توسط سامانه" />
+          <CardHeader title="شاخص‌های کیفیت" subtitle="مقادیر محاسبه‌شده توسط سامانه" />
           {session.quality ? (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {[
@@ -128,7 +124,7 @@ export function SessionDetail() {
               ))}
             </div>
           ) : (
-            <EmptyState compact title="دادهای ثبت نشده است" description="گزارش کیفیتی موجود نیست." />
+            <EmptyState compact title="داده‌ای ثبت نشده است" description="گزارش کیفیتی موجود نیست." />
           )}
           {session.quality?.reasons?.length ? (
             <div className="mt-4 rounded-xl border border-warning/25 bg-warning-soft/50 p-3">
@@ -145,13 +141,13 @@ export function SessionDetail() {
 
       {/* heatmap */}
       <Card className="mt-5">
-        <CardHeader title="نقشه حرارتی نگاه" subtitle="توزیع نقاط نگاه بر روی محرکها" action={<Layers size={18} className="text-ink-subtle" />} />
+        <CardHeader title="نقشه حرارتی نگاه" subtitle="توزیع نقاط نگاه بر روی محرک‌ها" action={<Layers size={18} className="text-ink-subtle" />} />
         <Heatmap sessionId={session.id} screenWidth={session.screen_width} screenHeight={session.screen_height} />
       </Card>
 
       {/* features */}
       <Card className="mt-5">
-        <CardHeader title="ویژگیهای استخراجشده" subtitle="محاسبهشده توسط استخراجکننده ویژگی" />
+        <CardHeader title="ویژگی‌های استخراج‌شده" subtitle="محاسبه‌شده توسط استخراج‌کننده ویژگی" />
         {features ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {Object.entries(features)
@@ -166,7 +162,7 @@ export function SessionDetail() {
               ))}
           </div>
         ) : (
-          <EmptyState compact title="دادهای ثبت نشده است" description="هیچ ویژگی استخراج نشده است." />
+          <EmptyState compact title="داده‌ای ثبت نشده است" description="هیچ ویژگی استخراج نشده است." />
         )}
       </Card>
 
@@ -174,12 +170,12 @@ export function SessionDetail() {
           Until the 100-participant cohort is complete we show progress + raw
           values instead of an error-like "not calculated" message. */}
       <Card className="mt-5">
-        <CardHeader title="نتیجه مدل و تفسیر" subtitle="احتمال تنها پس از تکمیل مدل و کیفیت معتبر نمایش داده میشود" />
+        <CardHeader title="نتیجه مدل و تفسیر" subtitle="احتمال تنها پس از تکمیل مدل و کیفیت معتبر نمایش داده می‌شود" />
         {riskAllowed ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-4 rounded-xl border border-primary/20 bg-primary-soft/50 p-4">
               <div>
-                <p className="text-xs font-bold text-ink">احتمال پیشبینی</p>
+                <p className="text-xs font-bold text-ink">احتمال پیش‌بینی</p>
                 <p className="nums mt-1 text-3xl font-extrabold text-primary">{formatPercent(session.risk!.probability)}</p>
               </div>
               <div className="mr-auto text-left">
@@ -191,7 +187,7 @@ export function SessionDetail() {
             </div>
             {session.risk?.xai?.length ? (
               <div>
-                <p className="mb-3 text-xs font-bold text-ink">مشارکت ویژگیها (XAI)</p>
+                <p className="mb-3 text-xs font-bold text-ink">مشارکت ویژگی‌ها (XAI)</p>
                 <div className="space-y-2">
                   {session.risk.xai.map((x, i) => (
                     <div key={`${x.feature}-${i}`} className="flex items-center gap-3" dir="ltr">
@@ -216,18 +212,18 @@ export function SessionDetail() {
           <div className="space-y-5">
             <ModelPending compact />
             <p className="text-[11px] text-ink-muted">
-              تا این مرحله تنها مقادیر خام کیفیت و ویژگیها ارائه میشود؛ احتمال پیشبینی محاسبه نمیشود.
+              تا این مرحله تنها مقادیر خام کیفیت و ویژگی‌ها ارائه می‌شود؛ احتمال پیش‌بینی محاسبه نمی‌شود.
             </p>
             <RawValues quality={session.quality} features={features} />
           </div>
         ) : (
-          <NotCalculated reason="کیفیت جلسه معتبر نیست؛ احتمال و ویژگیهای مدل محاسبه نمیشود." />
+          <NotCalculated reason="کیفیت جلسه معتبر نیست؛ احتمال و ویژگی‌های مدل محاسبه نمی‌شود." />
         )}
       </Card>
 
       {/* report sections */}
       <Card className="mt-5">
-        <CardHeader title="گزارش ساختاریافته" subtitle="بخشهای دهگانه فصل سوم" action={<FileBarChart2 size={18} className="text-ink-subtle" />} />
+        <CardHeader title="گزارش ساختاریافته" subtitle="بخش‌های دهگانه فصل سوم" action={<FileBarChart2 size={18} className="text-ink-subtle" />} />
         {report?.sections?.length ? (
           <div className="space-y-5">
             {report.sections.map((section, i) => {
@@ -237,6 +233,9 @@ export function SessionDetail() {
               const obj = content != null && typeof content === 'object' && !Array.isArray(content)
                 ? (content as Record<string, unknown>)
                 : null;
+              const clinicalEntries = (section.key === 'conners' || section.key === 'iva2') && Array.isArray(content)
+                ? content as Array<{ id: number; version: string | null; scores?: Record<string, unknown> }>
+                : [];
               const message = obj && typeof obj.message === 'string'
                 ? obj.message
                 : obj && typeof obj.text === 'string'
@@ -245,7 +244,7 @@ export function SessionDetail() {
               const pending = section.status === 'PENDING';
               // Pending sections show the explanatory message as prose; hide
               // internal bookkeeping fields such as status/features.
-              const rows = pending
+              const rows = pending || clinicalEntries.length > 0
                 ? []
                 : section.items?.length
                   ? section.items
@@ -276,7 +275,20 @@ export function SessionDetail() {
                       <Badge tone="warning" className="mr-auto">محاسبه نشد</Badge>
                     ) : null}
                   </h4>
-                  {rows.length ? (
+                  {clinicalEntries.length ? (
+                    <ul className="space-y-2">
+                      {clinicalEntries.map((entry) => {
+                        const domains = entry.scores?.domains;
+                        const summary = domains && typeof domains === 'object'
+                          ? Object.entries(domains).map(([domain, score]) => `${domain} — ${typeof score === 'number' ? formatNumber(score) : '—'}`).join('، ')
+                          : '';
+                        return <li key={entry.id}>
+                          <Link className="text-primary underline" to={`/assessment-reports/${entry.id}`}>گزارش {entry.version ?? 'ارزیابی'}</Link>
+                          {summary && <p className="mt-1 text-xs">{summary}</p>}
+                        </li>;
+                      })}
+                    </ul>
+                  ) : rows.length ? (
                     <dl className="grid gap-2 sm:grid-cols-2">
                       {rows.map((item, j) => (
                         <div key={j} className="flex items-center justify-between gap-3 text-[11px]">
@@ -286,14 +298,14 @@ export function SessionDetail() {
                       ))}
                     </dl>
                   ) : (
-                    <p className="text-[11px] text-ink-subtle">{prose ?? 'دادهای ثبت نشده است'}</p>
+                    <p className="text-[11px] text-ink-subtle">{prose ?? 'داده‌ای ثبت نشده است'}</p>
                   )}
                 </div>
               );
             })}
             {report.limitations ? (
               <div className="rounded-xl border border-warning/25 bg-warning-soft/50 p-4 text-[11px] leading-6 text-ink-muted">
-                <strong className="text-ink">محدودیتها: </strong>{report.limitations}
+                <strong className="text-ink">محدودیت‌ها: </strong>{report.limitations}
               </div>
             ) : null}
             {report.conclusion ? (
@@ -303,15 +315,15 @@ export function SessionDetail() {
             ) : null}
           </div>
         ) : (
-          <EmptyState compact title="دادهای ثبت نشده است" description="گزارش ساختاریافته این جلسه در دسترس نیست." />
+          <EmptyState compact title="داده‌ای ثبت نشده است" description="گزارش ساختاریافته این جلسه در دسترس نیست." />
         )}
       </Card>
 
       {/* event log */}
       <Card className="mt-5">
-        <CardHeader title="رویدادهای جلسه" subtitle="شروع و پایان محرکها و خطاها" />
+        <CardHeader title="رویدادهای جلسه" subtitle="شروع و پایان محرک‌ها و خطاها" />
         {events.length === 0 ? (
-          <EmptyState compact title="دادهای ثبت نشده است" description="رویدادهایی ثبت نشده است." />
+          <EmptyState compact title="داده‌ای ثبت نشده است" description="رویدادهایی ثبت نشده است." />
         ) : (
           <div className="max-h-72 space-y-2 overflow-y-auto">
             {events.map((e) => (
@@ -325,7 +337,7 @@ export function SessionDetail() {
       </Card>
 
       <div className="mt-6 text-center">
-        <Link to="/participants" className="text-xs font-semibold text-primary hover:underline">بازگشت به لیست شرکتکنندگان</Link>
+        <Link to="/participants" className="text-xs font-semibold text-primary hover:underline">بازگشت به لیست شرکت‌کنندگان</Link>
       </div>
     </div>
   );

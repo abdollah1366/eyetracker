@@ -13,12 +13,15 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { useToast } from '../components/ui/Toast';
 
-type Tab = 'clinics' | 'users' | 'quality' | 'audit';
+import { ClinicalReportsPanel } from '../components/assessments/ClinicalReportsPanel';
+
+type Tab = 'clinics' | 'users' | 'quality' | 'audit' | 'clinical-reports';
 
 const tabs: Array<{ key: Tab; label: string; icon: typeof Building2 }> = [
-  { key: 'clinics', label: 'کلینیکها', icon: Building2 },
+  { key: 'clinics', label: 'کلینیک‌ها', icon: Building2 },
   { key: 'users', label: 'کاربران', icon: Users },
-  { key: 'quality', label: 'آستانههای کیفیت', icon: SlidersHorizontal },
+  { key: 'quality', label: 'آستانه‌های کیفیت', icon: SlidersHorizontal },
+  { key: 'clinical-reports', label: 'گزارش‌های پیشرفته', icon: History },
   { key: 'audit', label: 'گزارش رویدادها', icon: History },
 ];
 
@@ -92,7 +95,7 @@ export function Admin() {
     setSaving(true);
     try {
       await adminApi.patchQualityConfig(quality);
-      toast.success('آستانههای کیفیت بهروز شد.');
+      toast.success('آستانه‌های کیفیت به‌روز شد.');
     } catch (err) {
       toast.error(apiErrorMessage(err));
     } finally {
@@ -130,7 +133,7 @@ export function Admin() {
 
   return (
     <div>
-      <PageHeader eyebrow="مدیریت سامانه" title="تنظیمات سامانه" subtitle="کلینیکها، کاربران، آستانههای کیفیت و گزارش رویدادها." />
+      <PageHeader eyebrow="مدیریت سامانه" title="تنظیمات سامانه" subtitle="کلینیک‌ها، کاربران، آستانه‌های کیفیت و گزارش رویدادها." />
 
       {/* tabs */}
       <div className="mb-5 flex flex-wrap gap-2 border-b border-border pb-3">
@@ -152,7 +155,7 @@ export function Admin() {
           <div className="flex justify-end border-b border-border/70 p-4">
             <Button leftIcon={<Building2 size={18} />} onClick={() => setClinicModal(true)}>کلینیک جدید</Button>
           </div>
-          <Table columns={clinicColumns} data={clinics} rowKey={(r) => r.id} loading={loading} emptyTitle="دادهای ثبت نشده است" />
+          <Table columns={clinicColumns} data={clinics} rowKey={(r) => r.id} loading={loading} emptyTitle="داده‌ای ثبت نشده است" />
         </Card>
       ) : null}
 
@@ -161,13 +164,13 @@ export function Admin() {
           <div className="flex justify-end border-b border-border/70 p-4">
             <Button leftIcon={<Users size={18} />} onClick={() => setUserModal(true)}>کاربر جدید</Button>
           </div>
-          <Table columns={userColumns} data={users} rowKey={(r) => r.id} loading={loading} emptyTitle="دادهای ثبت نشده است" />
+          <Table columns={userColumns} data={users} rowKey={(r) => r.id} loading={loading} emptyTitle="داده‌ای ثبت نشده است" />
         </Card>
       ) : null}
 
       {tab === 'quality' ? (
         <Card>
-          <CardHeader title="آستانههای درجهبندی کیفیت" subtitle="تغییر این مقادیر در audit_log ثبت میشود." />
+          <CardHeader title="آستانه‌های درجه‌بندی کیفیت" subtitle="تغییر این مقادیر در audit_log ثبت می‌شود." />
           {quality ? (
             <>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -191,22 +194,24 @@ export function Admin() {
               </div>
               <div className="mt-6 flex justify-end">
                 <Button variant="accent" leftIcon={<Save size={18} />} onClick={saveQuality} loading={saving}>
-                  ذخیره آستانهها
+                  ذخیره آستانه‌ها
                 </Button>
               </div>
             </>
           ) : (
-            <EmptyState compact title="دادهای ثبت نشده است" description="تنظیمات کیفیت در دسترس نیست." />
+            <EmptyState compact title="داده‌ای ثبت نشده است" description="تنظیمات کیفیت در دسترس نیست." />
           )}
         </Card>
       ) : null}
 
+      {tab === 'clinical-reports' && <ClinicalReportsPanel />}
+
       {tab === 'audit' ? (
         <Card padding="none">
           <div className="border-b border-border/70 p-4">
-            <p className="text-xs text-ink-muted">تمام اقدامات حساس (ورود، ایجاد، حذف، آموزش، تغییر آستانه) ثبت میشوند.</p>
+            <p className="text-xs text-ink-muted">تمام اقدامات حساس (ورود، ایجاد، حذف، آموزش، تغییر آستانه) ثبت می‌شوند.</p>
           </div>
-          <Table columns={auditColumns} data={audit} rowKey={(r) => r.id} loading={loading} emptyTitle="دادهای ثبت نشده است" />
+          <Table columns={auditColumns} data={audit} rowKey={(r) => r.id} loading={loading} emptyTitle="داده‌ای ثبت نشده است" />
         </Card>
       ) : null}
 

@@ -71,7 +71,7 @@ export function Participants() {
     setSaving(true);
     try {
       await participantsApi.create(form);
-      toast.success('شرکتکننده با موفقیت ثبت شد.');
+      toast.success('شرکت‌کننده با موفقیت ثبت شد.');
       setModalOpen(false);
       setForm(emptyForm);
       load();
@@ -130,11 +130,11 @@ export function Participants() {
     <div>
       <PageHeader
         eyebrow="مدیریت"
-        title="شرکتکنندگان"
-        subtitle={`${total ? `${total} شرکتکننده ثبتشده` : 'ثبت و مدیریت شرکتکنندگان پژوهش'}`}
+        title="شرکت‌کنندگان"
+        subtitle={`${total ? `${total} شرکت‌کننده ثبت‌شده` : 'ثبت و مدیریت شرکت‌کنندگان پژوهش'}`}
         actions={
           <Button leftIcon={<UserPlus size={18} />} onClick={() => setModalOpen(true)}>
-            افزودن شرکتکننده
+            افزودن شرکت‌کننده
           </Button>
         }
       />
@@ -155,9 +155,9 @@ export function Participants() {
           data={items}
           rowKey={(row) => row.id}
           loading={loading}
-          emptyTitle="دادهای ثبت نشده است"
+          emptyTitle="داده‌ای ثبت نشده است"
           emptyDescription={
-            debounced ? 'هیچ شرکتکنندهای با این عبارت یافت نشد.' : 'با افزودن اولین شرکتکننده، لیست اینجا نمایش داده میشود.'
+            debounced ? 'هیچ شرکت‌کننده‌ای با این عبارت یافت نشد.' : 'با افزودن اولین شرکت‌کننده، لیست اینجا نمایش داده می‌شود.'
           }
         />
       </Card>
@@ -165,15 +165,15 @@ export function Participants() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="افزودن شرکتکننده"
-        description="اطلاعات هویتی در جدول جداگانه نگهداری میشود و وارد خروجی پژوهشی نمیشود."
+        title="افزودن شرکت‌کننده"
+        description="اطلاعات هویتی در جدول جداگانه نگهداری می‌شود و وارد خروجی پژوهشی نمی‌شود."
         footer={
           <>
             <Button variant="ghost" onClick={() => setModalOpen(false)}>
               لغو
             </Button>
             <Button onClick={submit} loading={saving}>
-              ثبت شرکتکننده
+              ثبت شرکت‌کننده
             </Button>
           </>
         }
@@ -229,7 +229,7 @@ export function Participants() {
         </div>
 
         <div className="mt-5 space-y-2 rounded-xl border border-border bg-surface-2/50 p-4">
-          <p className="mb-2 text-xs font-bold text-ink">رضایتنامهها</p>
+          <p className="mb-2 text-xs font-bold text-ink">رضایت‌نامه‌ها</p>
           <label className="flex items-center gap-3 text-xs text-ink">
             <input
               type="checkbox"

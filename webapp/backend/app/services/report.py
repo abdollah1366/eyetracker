@@ -16,21 +16,21 @@ from app.services.ml import DISCLAIMER, MODEL_PENDING_MESSAGE, NOT_CALCULATED_ME
 SECTION_TITLES: tuple[tuple[str, str], ...] = (
     ("identity", "مشخصات"),
     ("quality", "کیفیت"),
-    ("eye_tracking", "یافتههای چشمی"),
+    ("eye_tracking", "یافته‌های چشمی"),
     ("conners", "Conners"),
     ("iva2", "IVA-2"),
     ("comparison", "مقایسه منابع"),
     ("model", "مدل"),
-    ("xai", "توضیحپذیری"),
-    ("limitations", "محدودیتها"),
+    ("xai", "توضیح‌پذیری"),
+    ("limitations", "محدودیت‌ها"),
     ("conclusion", "نتیجه"),
 )
 
 LIMITATIONS = [
     "ابزار پشتیبان تصمیم پژوهشی است، جایگزین تشخیص متخصص نیست.",
-    "دادهها تنها از دوربین وب و نقاط نگاشتشده میآیند؛ فریم خام دوربین ذخیره نمیشود.",
-    "رویدادها و ویژگیها باید توسط پروتکل پژوهش مصوب و تحت نظارت متخصص تفسیر شوند.",
-    "در صورت ناکافی بودن کیفیت یا نبود مدل آموزشدیده، احتمال و ریسک محاسبه نمیشود.",
+    "داده‌ها تنها از دوربین وب و نقاط نگاشت‌شده میآیند؛ فریم خام دوربین ذخیره نمی‌شود.",
+    "رویدادها و ویژگی‌ها باید توسط پروتکل پژوهش مصوب و تحت نظارت متخصص تفسیر شوند.",
+    "در صورت ناکافی بودن کیفیت یا نبود مدل آموزشدیده، احتمال و ریسک محاسبه نمی‌شود.",
 ]
 
 
@@ -66,6 +66,15 @@ def _section(
 ) -> dict[str, Any]:
     lookup = titles or dict(SECTION_TITLES)
     return {"key": key, "title": lookup.get(key, key), "content": content, "status": status}
+
+
+def _conners_report_scores(scores_json: str) -> dict:
+    scores = _json_load(scores_json, {})
+    if not isinstance(scores, dict):
+        return {}
+    if scores.get("instrument") == "conners_parent_28":
+        return {key: scores.get(key) for key in ("domains", "informants")}
+    return scores
 
 
 def build_report(db: Session, session_id: int) -> dict[str, Any] | None:
@@ -168,7 +177,7 @@ def build_report(db: Session, session_id: int) -> dict[str, Any] | None:
                 {
                     "id": a.id,
                     "version": a.version,
-                    "scores": _json_load(a.scores_json, {}),
+                    "scores": _conners_report_scores(a.scores_json),
                     "assessed_at": a.assessed_at.isoformat() if a.assessed_at else None,
                 }
                 for a in conners
@@ -204,7 +213,7 @@ def build_report(db: Session, session_id: int) -> dict[str, Any] | None:
             "comparison",
             {
                 "available_sources": available_sources,
-                "note": "منابع مختلف مقیاسهای متفاوتی را اندازه میگیرند؛ مقایسه عددی مستقیم معتبر نیست.",
+                "note": "منابع مختلف مقیاس‌های متفاوتی را اندازه می‌گیرند؛ مقایسه عددی مستقیم معتبر نیست.",
             },
             "OK" if available_sources else "NO_DATA",
             titles,

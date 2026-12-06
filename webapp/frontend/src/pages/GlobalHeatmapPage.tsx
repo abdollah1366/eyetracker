@@ -13,8 +13,8 @@ export function GlobalHeatmapPage() {
       />
       <Card>
         <CardHeader
-          title="میانگین تمام محرکها"
-          subtitle="تجمیع نقطههای نگاه معتبر با نرمالسازی بر اساس اندازه صفحه هر جلسه"
+          title="میانگین تمام محرک‌ها"
+          subtitle="تجمیع نقطه‌های نگاه معتبر با نرمال‌سازی بر اساس اندازه صفحه هر جلسه"
         />
         <GlobalHeatmap />
       </Card>

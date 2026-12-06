@@ -323,3 +323,12 @@ class QualityConfig(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )
+
+
+class ConnersForm(Base):
+    """Immutable questionnaire definition supplied by the administrator."""
+
+    __tablename__ = "conners_forms"
+
+    version: Mapped[str] = mapped_column(String(80), primary_key=True)
+    definition_json: Mapped[str] = mapped_column(Text, nullable=False)

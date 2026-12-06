@@ -55,11 +55,11 @@ export function Login() {
             با دقت بالینی
           </h1>
           <p className="mt-5 text-sm leading-8 text-white/65">
-            جمعآوری استاندارد دادههای ردیابی چشم، ارزیابی کیفیت، و استخراج ویژگیها در یک
+            جمع‌آوری استاندارد داده‌های ردیابی چشم، ارزیابی کیفیت، و استخراج ویژگی‌ها در یک
             بستر امن و یکپارچه.
           </p>
           <div className="mt-8 space-y-3">
-            {['کالیبراسیون ۹ نقطهای', 'درجهبندی کیفیت خودکار', 'گزارش ساختاریافته ۱۰ بخشی'].map(
+            {['کالیبراسیون ۹ نقطه‌ای', 'درجه‌بندی کیفیت خودکار', 'گزارش ساختاریافته ۱۰ بخشی'].map(
               (t) => (
                 <div key={t} className="flex items-center gap-2 text-xs text-white/75">
                   <ShieldCheck size={16} className="text-primary" /> {t}
@@ -121,7 +121,7 @@ export function Login() {
           </form>
 
           <p className="mt-8 text-center text-[11px] leading-6 text-ink-subtle">
-            دسترسی به سامانه تنها برای کاربران مجاز کلینیکها و مراکز پژوهشی میسر است.
+            دسترسی به سامانه تنها برای کاربران مجاز کلینیک‌ها و مراکز پژوهشی میسر است.
           </p>
         </div>
       </div>

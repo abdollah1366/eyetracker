@@ -230,7 +230,7 @@ export function CollectionOverlay({
         <div className="pointer-events-auto flex items-center gap-3">
           <Camera size={20} className="text-primary" />
           <div>
-            <p className="text-xs font-semibold text-white/60">جمعآوری داده</p>
+            <p className="text-xs font-semibold text-white/60">جمع‌آوری داده</p>
             <p className="text-sm font-bold">
               محرک {index + 1} از {stimuli.length}
             </p>

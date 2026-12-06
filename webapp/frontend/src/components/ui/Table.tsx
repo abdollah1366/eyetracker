@@ -28,7 +28,7 @@ export function Table<T>({
   data,
   rowKey,
   loading = false,
-  emptyTitle = 'دادهای ثبت نشده است',
+  emptyTitle = 'داده‌ای ثبت نشده است',
   emptyDescription,
   emptyIcon,
   onRowClick,

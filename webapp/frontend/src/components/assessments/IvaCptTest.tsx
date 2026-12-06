@@ -239,7 +239,7 @@ export function IvaCptTest({
       open={open}
       onClose={close}
       title="تست IVA-2 (پیوسته دیداری-شنیداری)"
-      description={`شرکتکننده: ${participantLabel} — هدف: رقم ۱ | غیرهدف: رقم ۲`}
+      description={`شرکت‌کننده: ${participantLabel} — هدف: رقم ۱ | غیرهدف: رقم ۲`}
       size="lg"
     >
       {loading ? (
@@ -259,7 +259,7 @@ export function IvaCptTest({
               هرگاه <b className="text-primary">رقم ۱</b> را دیدید یا صدای «یک» را شنیدید، فوراً <b>کلید Space</b> را فشار دهید یا دکمهٔ «پاسخ» را بزنید. هنگام رقم ۲ نباید پاسخی بدهید.
             </p>
             <p className="mt-2 text-[11px] leading-6 text-ink-muted">
-              تعداد کارآزمایی: <span className="nums font-bold" dir="ltr">{protocol.total_trials}</span> (۲۰ دیداری + ۲۰ شنیداری) — هر محرک حدود <span className="nums" dir="ltr">{protocol.stimulus_duration_ms}</span> میلیثانیه نمایش داده میشود.
+              تعداد کارآزمایی: <span className="nums font-bold" dir="ltr">{protocol.total_trials}</span> (۲۰ دیداری + ۲۰ شنیداری) — هر محرک حدود <span className="nums" dir="ltr">{protocol.stimulus_duration_ms}</span> میلیثانیه نمایش داده می‌شود.
             </p>
           </div>
 
@@ -268,21 +268,21 @@ export function IvaCptTest({
               <Monitor size={22} className="text-primary" />
               <div>
                 <p className="text-xs font-bold text-ink">بخش دیداری</p>
-                <p className="text-[11px] text-ink-muted">رقم ۱ یا ۲ روی صفحه ظاهر میشود.</p>
+                <p className="text-[11px] text-ink-muted">رقم ۱ یا ۲ روی صفحه ظاهر می‌شود.</p>
               </div>
             </div>
             <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-surface-2/40 p-4">
               <Headphones size={22} className="text-accent" />
               <div>
                 <p className="text-xs font-bold text-ink">بخش شنیداری</p>
-                <p className="text-[11px] text-ink-muted">صدای «یک» یا «دو» پخش میشود (با تن بلند/کوتاه).</p>
+                <p className="text-[11px] text-ink-muted">صدای «یک» یا «دو» پخش می‌شود (با تن بلند/کوتاه).</p>
               </div>
             </div>
           </div>
 
           <div className="flex items-start gap-2 rounded-xl bg-warning-soft/50 px-4 py-3 text-[11px] leading-6 text-ink-muted">
             <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" />
-            <span>این ابزار غربالگری پژوهشی است، تشخیص بالینی محسوب نمیشود. نتایج توسط متخصص تفسیر میشود.</span>
+            <span>این ابزار غربالگری پژوهشی است، تشخیص بالینی محسوب نمی‌شود. نتایج توسط متخصص تفسیر می‌شود.</span>
           </div>
 
           <div className="flex justify-end gap-2">
@@ -292,7 +292,7 @@ export function IvaCptTest({
         </div>
       ) : phase === 'countdown' ? (
         <div className="flex min-h-80 flex-col items-center justify-center gap-4">
-          <p className="text-sm font-semibold text-ink-muted">تست بهزودی آغاز میشود</p>
+          <p className="text-sm font-semibold text-ink-muted">تست بهزودی آغاز می‌شود</p>
           <div className="nums text-7xl font-black text-primary" dir="ltr">{countdown}</div>
           <p className="text-[11px] text-ink-muted">آماده باشید؛ با دیدن یا شنیدن رقم ۱ پاسخ دهید.</p>
         </div>
@@ -348,7 +348,7 @@ export function IvaCptTest({
       ) : phase === 'saving' ? (
         <div className="flex min-h-64 flex-col items-center justify-center gap-3">
           <Spinner label="در حال محاسبه و ذخیره نتایج…" />
-          <p className="text-[11px] text-ink-muted">تمام نمرات توسط سرور محاسبه و در پرونده مراجع ذخیره میشوند.</p>
+          <p className="text-[11px] text-ink-muted">تمام نمرات توسط سرور محاسبه و در پرونده مراجع ذخیره می‌شوند.</p>
         </div>
       ) : (
         <div className="space-y-5">

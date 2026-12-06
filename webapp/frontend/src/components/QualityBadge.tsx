@@ -56,7 +56,7 @@ export function NotCalculated({ reason }: { reason?: string }) {
         <p className="text-sm font-bold text-ink">محاسبه نشد – کیفیت داده کافی نیست</p>
         <p className="mt-1 text-xs leading-6 text-ink-muted">
           {reason ??
-            'احتمال و نتیجه مدل تنها زمانی نمایش داده میشود که کیفیت داده معتبر و مدل موجود باشد.'}
+            'احتمال و نتیجه مدل تنها زمانی نمایش داده می‌شود که کیفیت داده معتبر و مدل موجود باشد.'}
         </p>
       </div>
     </div>

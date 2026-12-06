@@ -147,9 +147,7 @@ def list_assessments(
     db: Session = Depends(get_db),
     current: User = Depends(get_current_user),
 ) -> AssessmentList:
-    participant = db.get(Participant, participant_id)
-    if participant is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Participant not found")
+    get_scoped_participant(db, participant_id, current)
     query = (
         db.query(Assessment)
         .filter(Assessment.participant_id == participant_id)
@@ -177,8 +175,7 @@ def create_assessment(
     db: Session = Depends(get_db),
     current: User = Depends(require_clinician),
 ) -> AssessmentOut:
-    if db.get(Participant, participant_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Participant not found")
+    get_scoped_participant(db, participant_id, current)
     assessment = Assessment(
         participant_id=participant_id,
         kind=payload.kind,
@@ -201,6 +198,19 @@ def create_assessment(
     return AssessmentOut.model_validate(assessment)
 
 
+@router.get("/assessments/{assessment_id}", response_model=AssessmentOut)
+def get_assessment(
+    assessment_id: int,
+    db: Session = Depends(get_db),
+    current: User = Depends(require_clinician),
+) -> AssessmentOut:
+    assessment = db.get(Assessment, assessment_id)
+    if assessment is None:
+        raise HTTPException(404, "Assessment not found")
+    get_scoped_participant(db, assessment.participant_id, current)
+    return AssessmentOut.model_validate(assessment)
+
+
 @router.delete("/assessments/{assessment_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_assessment(
     assessment_id: int,
@@ -210,6 +220,7 @@ def delete_assessment(
     assessment = db.get(Assessment, assessment_id)
     if assessment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assessment not found")
+    get_scoped_participant(db, assessment.participant_id, current)
     meta = {"participant_id": assessment.participant_id, "kind": assessment.kind}
     db.delete(assessment)
     log_action(db, current, "DELETE_ASSESSMENT", entity="assessment", entity_id=assessment_id, meta=meta)

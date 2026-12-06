@@ -22,12 +22,12 @@ import { syncApi } from '../../lib/api';
 
 const navItems = [
   { to: '/dashboard', label: 'داشبورد', icon: LayoutDashboard },
-  { to: '/participants', label: 'شرکتکنندگان', icon: Users },
-  { to: '/assessments', label: 'ارزیابیها', icon: ClipboardList },
+  { to: '/participants', label: 'شرکت‌کنندگان', icon: Users },
+  { to: '/assessments', label: 'ارزیابی‌ها', icon: ClipboardList },
   { to: '/sessions/new', label: 'جلسه جدید', icon: Eye },
   { to: '/models', label: 'آزمایشگاه مدل', icon: BrainCircuit },
   { to: '/heatmap', label: 'نقشه حرارتی کلی', icon: Layers },
-  { to: '/sync', label: 'مرکز همگامسازی', icon: RefreshCw },
+  { to: '/sync', label: 'مرکز همگام‌سازی', icon: RefreshCw },
 ];
 
 const roleLabel: Record<string, string> = {
@@ -65,7 +65,7 @@ function SyncPill() {
           ? 'border-warning/30 bg-warning-soft text-warning hover:bg-warning/20'
           : 'border-success/25 bg-success-soft text-success hover:bg-success/15'
       }`}
-      title="وضعیت همگامسازی"
+      title="وضعیت همگام‌سازی"
     >
       <span className={`h-2 w-2 rounded-full ${online ? 'bg-success' : 'bg-warning'}`} />
       {online ? (count > 0 ? `${count} در صف` : 'همگام') : 'آفلاین'}

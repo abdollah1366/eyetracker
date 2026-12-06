@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from app import __version__
 from app.config import settings
 from app.db import Base, SessionLocal, engine
-from app.routers import admin, assessments, auth, clinics, models, participants, reports, sessions, sync, users
+from app.routers import admin, assessments, auth, clinics, clinical_reports, conners, models, participants, reports, sessions, sync, users
 from app.seeds.seed import seed_db
 
 logger = logging.getLogger("eye_tracker")
@@ -89,6 +89,8 @@ for router in (
     participants.router,
     sessions.router,
     assessments.router,
+    conners.router,
+    clinical_reports.router,
     models.router,
     reports.router,
     sync.router,

@@ -285,3 +285,35 @@ export const adminApi = {
 export function asItems<T>(res: T[] | Paginated<T>): T[] {
   return Array.isArray(res) ? res : res.items ?? [];
 }
+
+export interface ConnersForm {
+  version: string;
+  questions: string[];
+  options: string[];
+}
+
+export interface ClinicalReportRow {
+  id: number;
+  kind: 'CONNERS' | 'IVA2' | 'EYE_TRACKING';
+  participant_id: number;
+  research_id: string;
+  recorded_at: string;
+  detail: string | null;
+}
+
+export const connersApi = {
+  forms: () => unwrap<ConnersForm[]>({ method: 'GET', url: '/conners/forms' }),
+  register: (data: unknown) => unwrap<ConnersForm>({ method: 'POST', url: '/conners/forms', data }),
+  submit: (id: string, data: {
+    version: string;
+    caregiver: 'father' | 'mother';
+    answers: number[];
+    assessment_id?: number;
+  }) => unwrap<Assessment>({ method: 'POST', url: `/participants/${id}/conners`, data }),
+};
+
+export const clinicalReportsApi = {
+  assessment: (id: string) => unwrap<Assessment>({ method: 'GET', url: `/assessments/${id}` }),
+  list: (params: Record<string, string | number | undefined>) =>
+    unwrap<Paginated<ClinicalReportRow>>({ method: 'GET', url: '/admin/clinical-reports', params }),
+};

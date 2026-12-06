@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ClipboardList, Plus, Trash2 } from 'lucide-react';
 import { apiErrorMessage, asItems, assessmentsApi, participantsApi } from '../lib/api';
 import { assessmentScores, codeLabel, formatDate } from '../lib/format';
@@ -13,6 +13,8 @@ import { Modal } from '../components/ui/Modal';
 import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { useToast } from '../components/ui/Toast';
+
+import { ConnersQuestionnaire } from '../components/assessments/ConnersQuestionnaire';
 
 interface ScoreRow {
   key: string;
@@ -68,7 +70,7 @@ export function Assessments() {
       scores[row.key.trim()] = row.value.trim() === '' ? '' : Number.isFinite(num) ? num : row.value.trim();
     }
     if (!participantId) {
-      setError('لطفاً شرکتکننده را انتخاب کنید.');
+      setError('لطفاً شرکت‌کننده را انتخاب کنید.');
       return;
     }
     if (!version.trim()) {
@@ -121,7 +123,7 @@ export function Assessments() {
     { key: 'version', header: 'نسخه', render: (row) => <span className="nums" dir="ltr">{row.version}</span> },
     {
       key: 'scores',
-      header: 'تعداد شاخصها',
+      header: 'تعداد شاخص‌ها',
       render: (row) => <span className="nums">{Object.keys(assessmentScores(row)).length}</span>,
     },
     { key: 'assessed_at', header: 'تاریخ ارزیابی', render: (row) => formatDate(row.assessed_at) },
@@ -130,6 +132,8 @@ export function Assessments() {
       header: '',
       align: 'end',
       render: (row) => (
+        <div className="flex justify-end gap-3">
+          <Link className="self-center text-primary underline" to={`/assessment-reports/${row.id}`}>گزارش</Link>
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -140,6 +144,7 @@ export function Assessments() {
         >
           <Trash2 size={16} />
         </button>
+        </div>
       ),
     },
   ];
@@ -147,9 +152,9 @@ export function Assessments() {
   return (
     <div>
       <PageHeader
-        eyebrow="ارزیابیهای بالینی"
-        title="ارزیابیها"
-        subtitle="ثبت ساختاریافته نمرات کانرز و IVA-2، بدون درج محتوای دارای حق کپی."
+        eyebrow="ارزیابی‌های بالینی"
+        title="ارزیابی‌ها"
+        subtitle="ثبت فرم کانرز والدین، ورود نمرات آزمون و چاپ گزارش."
         actions={
           <Button
             leftIcon={<Plus size={18} />}
@@ -163,7 +168,7 @@ export function Assessments() {
 
       <Card padding="none">
         <div className="border-b border-border/70 p-4 sm:p-5">
-          <label className="mb-1.5 block text-xs font-semibold text-ink">شرکتکننده</label>
+          <label className="mb-1.5 block text-xs font-semibold text-ink">شرکت‌کننده</label>
           <select
             value={participantId}
             onChange={(e) => {
@@ -181,17 +186,23 @@ export function Assessments() {
           </select>
         </div>
         {!participantId ? (
-          <EmptyState icon={<ClipboardList size={24} />} title="دادهای ثبت نشده است" description="برای مشاهده ارزیابیها، ابتدا شرکتکننده را انتخاب کنید." compact />
+          <EmptyState icon={<ClipboardList size={24} />} title="داده‌ای ثبت نشده است" description="برای مشاهده ارزیابی‌ها، ابتدا شرکت‌کننده را انتخاب کنید." compact />
         ) : (
-          <Table columns={columns} data={items} rowKey={(r) => r.id} loading={loading} emptyTitle="دادهای ثبت نشده است" emptyDescription="هیچ ارزیابیی برای این شرکتکننده ثبت نشده است." />
+          <Table columns={columns} data={items} rowKey={(r) => r.id} loading={loading} emptyTitle="داده‌ای ثبت نشده است" emptyDescription="هیچ ارزیابی برای این شرکت‌کننده ثبت نشده است." />
         )}
       </Card>
+
+      {participantId && (
+        <div className="mt-5">
+          <ConnersQuestionnaire key={participantId} participantId={participantId} assessments={items.filter((item) => String(item.participant_id) === participantId)} onSaved={(saved) => setItems((previous) => [saved, ...previous.filter((item) => item.id !== saved.id)])} />
+        </div>
+      )}
 
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title="ثبت ارزیابی جدید"
-        description="فقط نمرات واردشده توسط کاربر ذخیره میشود؛ محتوای آزمون در سامانه گنجانده نشده است."
+        description="فقط نمرات واردشده توسط کاربر ذخیره می‌شود؛ محتوای آزمون در سامانه گنجانده نشده است."
         size="lg"
         footer={
           <>

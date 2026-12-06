@@ -100,7 +100,7 @@ export function ModelLab() {
       <PageHeader
         eyebrow="یادگیری ماشین"
         title="آزمایشگاه مدل"
-        subtitle="آموزش، ارزیابی و بررسی نسخههای مدل پیشبینی با اعتبارسنجی گروهی StratifiedGroupKFold."
+        subtitle="آموزش، ارزیابی و بررسی نسخه‌های مدل پیش‌بینی با اعتبارسنجی گروهی StratifiedGroupKFold."
         actions={
           <Button variant="accent" leftIcon={<Sparkles size={18} />} onClick={train} loading={training}>
             آموزش مدل
@@ -111,27 +111,27 @@ export function ModelLab() {
       <div className="grid gap-5 lg:grid-cols-3">
         {/* train controls */}
         <Card>
-          <CardHeader title="پیکربندی آموزش" subtitle="آستانه حداقل جلسات برچسبخورده" />
+          <CardHeader title="پیکربندی آموزش" subtitle="آستانه حداقل جلسات برچسب‌خورده" />
           <Input
-            label="حداقل جلسات برچسبخورده"
+            label="حداقل جلسات برچسب‌خورده"
             type="number"
             min={1}
             dir="ltr"
             value={minSessions}
             onChange={(e) => setMinSessions(Number(e.target.value))}
-            helper="تقسیمبندی بر اساس تعداد شرکتکنندگان (نه تعداد نمونهها) انجام میشود."
+            helper="تقسیم‌بندی بر اساس تعداد شرکت‌کنندگان (نه تعداد نمونه‌ها) انجام می‌شود."
           />
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-info/20 bg-info-soft/50 p-3">
             <Info size={16} className="mt-0.5 shrink-0 text-info" />
             <p className="text-[11px] leading-6 text-ink-muted">
-              «brightness_cv» تنها بهعنوان ویژگی کیفیت شناخته میشود و وارد مدل پیشبینی نمیشود.
+              «brightness_cv» تنها بهعنوان ویژگی کیفیت شناخته می‌شود و وارد مدل پیش‌بینی نمی‌شود.
             </p>
           </div>
         </Card>
 
         {/* metrics */}
         <Card className="lg:col-span-2">
-          <CardHeader title="متریکهای عملکرد" subtitle={metrics ? `نسخه ${metrics.model_version}` : 'هنوز مدلی آموزش دیده نشده است'} />
+          <CardHeader title="معیارهای عملکرد" subtitle={metrics ? `نسخه ${metrics.model_version}` : 'هنوز مدلی آموزش دیده نشده است'} />
           {metrics ? (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {[
@@ -140,7 +140,7 @@ export function ModelLab() {
                 ['حساسیت', formatPercent(metrics.sensitivity)],
                 ['ویژگی', formatPercent(metrics.specificity)],
                 ['F1', formatDecimal(metrics.f1, 3)],
-                ['تعداد شرکتکنندهها', enNumber(metrics.n_participants)],
+                ['تعداد شرکت‌کننده‌ها', enNumber(metrics.n_participants)],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-xl border border-border/70 bg-surface-2/40 p-3">
                   <p className="text-[10px] text-ink-muted">{label}</p>
@@ -149,14 +149,14 @@ export function ModelLab() {
               ))}
             </div>
           ) : (
-            <EmptyState compact title="دادهای ثبت نشده است" description="پس از آموزش مدل، متریکها نمایش داده میشوند." />
+            <EmptyState compact title="داده‌ای ثبت نشده است" description="پس از آموزش مدل، معیارها نمایش داده می‌شوند." />
           )}
         </Card>
       </div>
 
       {/* feature importance */}
       <Card className="mt-5">
-        <CardHeader title="مشارکت ویژگیها" subtitle="اهمیت ویژگیها در مدل انتخابشده" />
+        <CardHeader title="مشارکت ویژگی‌ها" subtitle="اهمیت ویژگی‌ها در مدل انتخاب‌شده" />
         {featureData.length ? (
           <div dir="ltr" className="h-72">
             <ResponsiveContainer width="100%" height="100%">
@@ -170,17 +170,17 @@ export function ModelLab() {
             </ResponsiveContainer>
           </div>
         ) : (
-          <EmptyState compact title="دادهای ثبت نشده است" description="اطلاعات اهمیت ویژگیها موجود نیست." />
+          <EmptyState compact title="داده‌ای ثبت نشده است" description="اطلاعات اهمیت ویژگی‌ها موجود نیست." />
         )}
       </Card>
 
       {/* model versions */}
       <Card className="mt-5">
-        <CardHeader title="نسخههای مدل" subtitle="تاریخچه نسخهها و متریک آنها" action={<BrainCircuit size={18} className="text-ink-subtle" />} />
+        <CardHeader title="نسخه‌های مدل" subtitle="تاریخچه نسخه‌ها و متریک آنها" action={<BrainCircuit size={18} className="text-ink-subtle" />} />
         {loading ? (
           <div className="flex h-40 items-center justify-center"><Spinner /></div>
         ) : versions.length === 0 ? (
-          <EmptyState compact title="دادهای ثبت نشده است" description="هیچ نسخه مدلی آموزش دیده نشده است." />
+          <EmptyState compact title="داده‌ای ثبت نشده است" description="هیچ نسخه مدلی آموزش دیده نشده است." />
         ) : (
           <div className="space-y-3">
             {versions.map((v) => (
@@ -199,7 +199,7 @@ export function ModelLab() {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="nums text-[11px] text-ink-muted">AUC {formatDecimal(v.metrics?.auc, 3)}</span>
-                  {selected === v.version ? <Badge tone="primary">انتخابشده</Badge> : null}
+                  {selected === v.version ? <Badge tone="primary">انتخاب‌شده</Badge> : null}
                 </div>
               </button>
             ))}
@@ -214,8 +214,8 @@ export function ModelLab() {
           <div className="flex items-start gap-3 rounded-xl border border-warning/25 bg-warning-soft/50 p-4">
             <ShieldAlert size={20} className="mt-0.5 shrink-0 text-warning" />
             <p className="text-[11px] leading-6 text-ink-muted">
-              احتمال مدل تنها پس از تکمیل ۱۰۰ مراجع برچسبخورده، آموزش مدل و کیفیت معتبر جلسه نمایش داده میشود.
-              تا آن زمان تنها مقادیر خام کیفیت و ویژگیها ارائه میشود و نتیجه «نامعتبر» تلقی نمیشود.
+              احتمال مدل تنها پس از تکمیل ۱۰۰ مراجع برچسب‌خورده، آموزش مدل و کیفیت معتبر جلسه نمایش داده می‌شود.
+              تا آن زمان تنها مقادیر خام کیفیت و ویژگی‌ها ارائه می‌شود و نتیجه «نامعتبر» تلقی نمی‌شود.
             </p>
           </div>
           {card?.metrics?.calibration ? (
@@ -226,7 +226,7 @@ export function ModelLab() {
         </Card>
 
         <Card>
-          <CardHeader title="پیشبینی آزمایشی" subtitle="تنها با نسخه مدل انتخابشده" />
+          <CardHeader title="پیش‌بینی آزمایشی" subtitle="تنها با نسخه مدل انتخاب‌شده" />
           <div className="flex flex-wrap gap-2">
             <div className="min-w-[200px] flex-1">
               <Input
@@ -239,7 +239,7 @@ export function ModelLab() {
             </div>
             <div className="flex items-end">
               <Button variant="secondary" leftIcon={<RefreshCw size={16} />} onClick={predict} loading={predicting} disabled={!selected || !predictSession}>
-                پیشبینی
+                پیش‌بینی
               </Button>
             </div>
           </div>
@@ -252,7 +252,7 @@ export function ModelLab() {
                 </>
               ) : (
                 <p className="text-xs leading-6 text-ink-muted">
-                  {prediction.message ?? 'مدل در حال تکمیل است؛ احتمالی محاسبه نمیشود.'}
+                  {prediction.message ?? 'مدل در حال تکمیل است؛ احتمالی محاسبه نمی‌شود.'}
                 </p>
               )}
               {prediction.risk.length ? (

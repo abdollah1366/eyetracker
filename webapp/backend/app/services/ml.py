@@ -37,12 +37,12 @@ from app.models import EyeTrackingSession, ModelVersion, Prediction
 from app.services.features import FEATURE_VERSION, flatten_features
 
 DISCLAIMER = "ابزار پشتیبان تصمیم پژوهشی است، جایگزین تشخیص متخصص نیست."
-NOT_TRAINED_MESSAGE = "مدل آموزشدیدهای موجود نیست."
+NOT_TRAINED_MESSAGE = "مدل آموزش‌دیده‌ای موجود نیست."
 NOT_CALCULATED_MESSAGE = "Eye Tracking Result: Not Calculated – Insufficient Data Quality"
 MODEL_READY_PARTICIPANTS = 100
 MODEL_PENDING_MESSAGE = (
-    "مدل در حال تکمیل است؛ تا رسیدن به ۱۰۰ مراجع دارای برچسب، احتمال پیشبینی محاسبه نمیشود "
-    "و فقط مقادیر خام ارزیابی (کیفیت و ویژگیها) نمایش داده میشود."
+    "مدل در حال تکمیل است؛ تا رسیدن به ۱۰۰ مراجع دارای برچسب، احتمال پیش‌بینی محاسبه نمی‌شود "
+    "و فقط مقادیر خام ارزیابی (کیفیت و ویژگی‌ها) نمایش داده می‌شود."
 )
 
 LABEL_TO_INT = {"ADHD": 1, "CONTROL": 0}
