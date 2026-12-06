@@ -116,7 +116,7 @@ export function Heatmap({
   }
 
   if (!series) {
-    return <EmptyState title="دادهای ثبت نشده است" description="نقشه حرارتی برای این جلسه موجود نیست." compact />;
+    return <EmptyState title="داده‌ای ثبت نشده است" description="نقشه حرارتی برای این جلسه موجود نیست." compact />;
   }
 
   return (

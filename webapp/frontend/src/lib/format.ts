@@ -119,8 +119,8 @@ export const labelFa: Record<string, string> = {
   UNKNOWN: 'نامشخص',
   VALID: 'معتبر',
   INVALID: 'نامعتبر',
-  COLLECTING: 'در حال جمعآوری',
-  COMPLETED: 'تکمیلشده',
+  COLLECTING: 'در حال جمع‌آوری',
+  COMPLETED: 'تکمیل‌شده',
   CONNERS: 'کانرز',
   IVA2: 'IVA-2',
   PARENT_RATING: 'پرسشنامه والدین (SNAP-IV)',
@@ -144,4 +144,9 @@ export function assessmentScores(assessment: Assessment): Record<string, unknown
   } catch {
     return {};
   }
+}
+
+
+export function isConnersQuestionnaire(scores: Record<string, unknown>): boolean {
+  return scores.instrument === 'conners_parent_26' || scores.instrument === 'conners_parent_28';
 }

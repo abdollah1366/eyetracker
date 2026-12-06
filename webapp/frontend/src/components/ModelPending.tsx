@@ -44,10 +44,10 @@ export function ModelPending({
       <div className="flex items-start gap-3">
         <Loader2 size={18} className="mt-0.5 shrink-0 animate-spin text-info" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-ink">مدل در حال شکلگیری است</p>
+          <p className="text-sm font-bold text-ink">مدل در حال شکل‌گیری است</p>
           <p className="mt-1 text-xs leading-6 text-ink-muted">
             {data?.message ??
-              'تا تکمیل ۱۰۰ مراجع دارای برچسب، احتمال پیشبینی محاسبه نمیشود و فقط مقادیر خام ارزیابی نمایش داده میشود.'}
+              'تا تکمیل ۱۰۰ مراجع دارای برچسب، احتمال پیش‌بینی محاسبه نمی‌شود و فقط مقادیر خام ارزیابی نمایش داده می‌شود.'}
           </p>
 
           <div className="mt-3">

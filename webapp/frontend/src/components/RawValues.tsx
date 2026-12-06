@@ -40,9 +40,9 @@ export function RawValues({
         { label: 'طول مسیر نگاه (پیکسل)', value: formatDecimal(features.scanpath_length_px, 0) },
         { label: 'میانگین گام نگاه (پیکسل)', value: formatDecimal(features.mean_gaze_step_px, 1) },
         { label: 'میانگین سرعت نگاه (پیکسل/ثانیه)', value: formatDecimal(features.mean_gaze_velocity_px_s, 0) },
-        { label: 'تعداد تثبیتها (fixation)', value: formatDecimal(features.fixation_count, 0) },
+        { label: 'تعداد تثبیت‌ها (fixation)', value: formatDecimal(features.fixation_count, 0) },
         { label: 'میانگین مدت تثبیت (میلیثانیه)', value: formatDecimal(features.mean_fixation_ms, 0) },
-        { label: 'تعداد پرشها (saccade)', value: formatDecimal(features.saccade_count, 0) },
+        { label: 'تعداد پرش‌ها (saccade)', value: formatDecimal(features.saccade_count, 0) },
       ]
     : [];
 
@@ -66,13 +66,13 @@ export function RawValues({
     <div className="space-y-4">
       {qualityRows.length ? (
         <div>
-          <p className="mb-2 text-xs font-bold text-ink">شاخصهای کیفیت داده</p>
+          <p className="mb-2 text-xs font-bold text-ink">شاخص‌های کیفیت داده</p>
           {grid(qualityRows)}
         </div>
       ) : null}
       {featureRows.length ? (
         <div>
-          <p className="mb-2 text-xs font-bold text-ink">ویژگیهای استخراجشده از نگاه</p>
+          <p className="mb-2 text-xs font-bold text-ink">ویژگی‌های استخراج‌شده از نگاه</p>
           {grid(featureRows)}
         </div>
       ) : null}

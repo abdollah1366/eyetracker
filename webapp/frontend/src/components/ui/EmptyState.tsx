@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Inbox } from 'lucide-react';
 
 export function EmptyState({
-  title = 'دادهای ثبت نشده است',
+  title = 'داده‌ای ثبت نشده است',
   description,
   icon,
   action,

@@ -62,7 +62,7 @@ export function SyncCenter() {
     }
     const queued = await getAllEvents();
     if (queued.length === 0) {
-      toast.info('هیچ رویدادی در صف همگامسازی نیست.');
+      toast.info('هیچ رویدادی در صف همگام‌سازی نیست.');
       return;
     }
     setSyncing(true);
@@ -71,7 +71,7 @@ export function SyncCenter() {
       if (pending) {
         toast.warning(`${synced} رویداد ارسال شد و ${pending} رویداد در صف باقی ماند.`);
       } else {
-        toast.success(`${synced} رویداد همگامساز شد.`);
+        toast.success(`${synced} رویداد همگام‌ساز شد.`);
       }
       await refresh();
     } catch (err) {
@@ -84,7 +84,7 @@ export function SyncCenter() {
   const discardAll = async () => {
     if (!window.confirm('آیا از حذف تمام رویدادهای صف اطمینان دارید؟')) return;
     await clearQueue();
-    toast.success('صف همگامسازی پاک شد.');
+    toast.success('صف همگام‌سازی پاک شد.');
     await refresh();
   };
 
@@ -92,11 +92,11 @@ export function SyncCenter() {
     <div>
       <PageHeader
         eyebrow="دسترسی آفلاین"
-        title="مرکز همگامسازی"
-        subtitle="رویدادهای ثبتشده در حالت آفلاین و وضعیت ارسال به سرور."
+        title="مرکز همگام‌سازی"
+        subtitle="رویدادهای ثبت‌شده در حالت آفلاین و وضعیت ارسال به سرور."
         actions={
           <Button leftIcon={<RefreshCw size={18} />} onClick={retrySync} loading={syncing}>
-            همگامسازی
+            همگام‌سازی
           </Button>
         }
       />
@@ -118,11 +118,11 @@ export function SyncCenter() {
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Card>
-          <CardHeader title="صف رویدادها" subtitle="رویدادهای ذخیرهشده بهصورت محلی (IndexedDB)" />
+          <CardHeader title="صف رویدادها" subtitle="رویدادهای ذخیره‌شده بهصورت محلی (IndexedDB)" />
           {loading ? (
             <div className="flex h-40 items-center justify-center"><Spinner /></div>
           ) : events.length === 0 ? (
-            <EmptyState compact icon={<CheckCircle2 size={24} />} title="دادهای ثبت نشده است" description="هیچ رویدادی در صف همگامسازی وجود ندارد." />
+            <EmptyState compact icon={<CheckCircle2 size={24} />} title="داده‌ای ثبت نشده است" description="هیچ رویدادی در صف همگام‌سازی وجود ندارد." />
           ) : (
             <>
               <div className="max-h-96 space-y-2 overflow-y-auto">
@@ -159,10 +159,10 @@ export function SyncCenter() {
               ))}
             </div>
           ) : (
-            <EmptyState compact title="دادهای ثبت نشده است" description="وضعیت سرور در دسترس نیست." />
+            <EmptyState compact title="داده‌ای ثبت نشده است" description="وضعیت سرور در دسترس نیست." />
           )}
           <p className="mt-4 text-[11px] text-ink-subtle">
-            فراموش نشود: فقط مختصات نگاشتشده نگاه و ویژگیها ارسال میشوند، نه فریم خام دوربین.
+            فراموش نشود: فقط مختصات نگاشت‌شده نگاه و ویژگی‌ها ارسال می‌شوند، نه فریم خام دوربین.
           </p>
         </Card>
       </div>

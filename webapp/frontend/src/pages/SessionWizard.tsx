@@ -17,7 +17,6 @@ import type {
   Calibration,
   Participant,
   Session,
-  SessionLabel,
 } from '../lib/types';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -36,10 +35,10 @@ import { RawValues } from '../components/RawValues';
 type Stage = 'consent' | 'camera' | 'calibration' | 'calibration-overlay' | 'collection' | 'result';
 
 const STAGES: Array<{ key: Stage; label: string }> = [
-  { key: 'consent', label: 'رضایت و شرکتکننده' },
+  { key: 'consent', label: 'رضایت و شرکت‌کننده' },
   { key: 'camera', label: 'بررسی دوربین' },
   { key: 'calibration', label: 'کالیبراسیون' },
-  { key: 'collection', label: 'جمعآوری' },
+  { key: 'collection', label: 'جمع‌آوری' },
   { key: 'result', label: 'نتیجه کیفیت' },
 ];
 
@@ -84,7 +83,6 @@ export function SessionWizard() {
   const [stage, setStage] = useState<Stage>('consent');
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [participantId, setParticipantId] = useState<string>('');
-  const [label, setLabel] = useState<SessionLabel>('ADHD');
   const [consentGuardian, setConsentGuardian] = useState(false);
   const [consentAssent, setConsentAssent] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
@@ -166,7 +164,7 @@ export function SessionWizard() {
 
   const proceedConsent = () => {
     if (!participantId) {
-      setConsentError('لطفاً شرکتکننده را انتخاب کنید.');
+      setConsentError('لطفاً شرکت‌کننده را انتخاب کنید.');
       return;
     }
     if (!consentGuardian || !consentAssent) {
@@ -185,7 +183,7 @@ export function SessionWizard() {
 
   const beginCollection = async (cal: Calibration | null = calibration) => {
     if (!cal || !participantId) {
-      const reason = `توقف: کالیبراسیون=${Boolean(cal)} شرکتکننده=${Boolean(participantId)}`;
+      const reason = `توقف: کالیبراسیون=${Boolean(cal)} شرکت‌کننده=${Boolean(participantId)}`;
       pushFlow(reason);
       setFlowMessage(`خطا: ${reason}`);
       void exitFullscreen();
@@ -196,7 +194,7 @@ export function SessionWizard() {
       const reason = 'توقف: هیچ محرکی یافت نشد';
       pushFlow(reason);
       setFlowMessage(`خطا: ${reason}`);
-      toast.error('هیچ محرکی یافت نشد؛ جمعآوری امکانپذیر نیست.');
+      toast.error('هیچ محرکی یافت نشد؛ جمع‌آوری امکان‌پذیر نیست.');
       void exitFullscreen();
       setStage('calibration');
       return;
@@ -206,12 +204,12 @@ export function SessionWizard() {
     // the whole transition. We are already fullscreen on the automatic path.
     void enterFullscreen();
     setCreating(true);
-    setFlowMessage('در حال ایجاد جلسه و آمادهسازی محرکها…');
+    setFlowMessage('در حال ایجاد جلسه و آماده‌سازی محرک‌ها…');
     pushFlow('درخواست ساخت جلسه ارسال شد');
     try {
       const created = await sessionsApi.create({
         participant_id: participantId,
-        label,
+        label: 'UNKNOWN',
         stimulus_set: 'ADHD',
         // Same viewport the calibration targets were captured in.
         screen_width: window.innerWidth,
@@ -228,9 +226,9 @@ export function SessionWizard() {
         idempotency_key: idempotencyKey,
       });
       collectionStartedRef.current = true;
-      pushFlow(`جلسه ساخت شد (id=${created.id}) → مرحله جمعآوری`);
+      pushFlow(`جلسه ساخت شد (id=${created.id}) → مرحله جمع‌آوری`);
       setSession(created);
-      setFlowMessage('جلسه ساخته شد — آغاز جمعآوری داده');
+      setFlowMessage('جلسه ساخته شد — آغاز جمع‌آوری داده');
       setStage('collection');
     } catch (err) {
       collectionStartedRef.current = true;
@@ -306,7 +304,7 @@ export function SessionWizard() {
       <PageHeader
         eyebrow="ثبت جلسه"
         title="جلسه ردیابی چشم جدید"
-        subtitle={`رضایت → دوربین → کالیبراسیون → جمعآوری → نتیجه کیفیت  ·  Build ${BUILD_TAG}`}
+        subtitle={`رضایت → دوربین → کالیبراسیون → جمع‌آوری → نتیجه کیفیت  ·  Build ${BUILD_TAG}`}
       />
 
       {/* stepper */}
@@ -335,7 +333,7 @@ export function SessionWizard() {
       {/* ---- consent ---- */}
       {stage === 'consent' ? (
         <Card>
-          <CardHeader title="رضایت و انتخاب شرکتکننده" subtitle="پیش از آغاز، رضایتنامهها و شرکتکننده مشخص شوند." />
+          <CardHeader title="رضایت و انتخاب شرکت‌کننده" subtitle="پیش از آغاز، رضایت‌نامه‌ها و شرکت‌کننده مشخص شوند." />
           {consentError ? (
             <div className="mb-4 rounded-xl border border-error/25 bg-error-soft px-4 py-3 text-xs font-semibold text-error">
               {consentError}
@@ -343,7 +341,7 @@ export function SessionWizard() {
           ) : null}
           <div className="grid gap-5 md:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-ink">شرکتکننده</label>
+              <label className="mb-1.5 block text-xs font-semibold text-ink">شرکت‌کننده</label>
               <select
                 value={participantId}
                 onChange={(e) => setParticipantId(e.target.value)}
@@ -357,21 +355,11 @@ export function SessionWizard() {
                 ))}
               </select>
 
-              <label className="mb-1.5 mt-4 block text-xs font-semibold text-ink">گروه آزمودنی</label>
-              <select
-                value={label}
-                onChange={(e) => setLabel(e.target.value as SessionLabel)}
-                className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-              >
-                <option value="ADHD">ADHD</option>
-                <option value="CONTROL">گروه کنترل</option>
-                <option value="UNKNOWN">نامشخص</option>
-              </select>
             </div>
 
             <div className="space-y-2 rounded-xl border border-border bg-surface-2/50 p-4">
               <p className="mb-2 flex items-center gap-2 text-xs font-bold text-ink">
-                <ShieldCheck size={16} className="text-primary" /> رضایتنامهها
+                <ShieldCheck size={16} className="text-primary" /> رضایت‌نامه‌ها
               </p>
               <label className="flex items-start gap-3 text-xs leading-6 text-ink">
                 <input type="checkbox" checked={consentGuardian} onChange={(e) => setConsentGuardian(e.target.checked)} className="mt-1 h-4 w-4 accent-primary" />
@@ -421,7 +409,7 @@ export function SessionWizard() {
               ) : null}
               {cameraStatus === 'ready' ? (
                 <div className="mb-4 flex items-center gap-2 rounded-xl border border-success/25 bg-success-soft px-4 py-3 text-xs font-semibold text-success">
-                  <CheckCircle2 size={18} /> دوربین و مدل تشخیص چهره آمادهاند.
+                  <CheckCircle2 size={18} /> دوربین و مدل تشخیص چهره آماده‌اند.
                 </div>
               ) : null}
               {cameraStatus === 'starting' ? (
@@ -430,13 +418,13 @@ export function SessionWizard() {
                 </div>
               ) : null}
               <p className="mb-5 text-xs leading-6 text-ink-muted">
-                فریم خام دوربین هرگز به سرور ارسال نمیشود. تنها مختصات نگاه استخراجشده و آمار کیفیت
-                محلی به سامانه فرستاده میشود.
+                فریم خام دوربین هرگز به سرور ارسال نمی‌شود. تنها مختصات نگاه استخراج‌شده و آمار کیفیت
+                محلی به سامانه فرستاده می‌شود.
               </p>
               <div className="flex gap-3">
                 {cameraStatus !== 'ready' ? (
                   <Button leftIcon={<Camera size={18} />} onClick={startCamera} loading={cameraStatus === 'starting'}>
-                    فعالسازی دوربین
+                    فعال‌سازی دوربین
                   </Button>
                 ) : (
                   <Button
@@ -449,7 +437,7 @@ export function SessionWizard() {
                 )}
               </div>
               {stimuli.length === 0 && stimuliChecked ? (
-                <p className="mt-3 text-[11px] text-error">هیچ محرکی یافت نشد؛ جمعآوری امکانپذیر نیست.</p>
+                <p className="mt-3 text-[11px] text-error">هیچ محرکی یافت نشد؛ جمع‌آوری امکان‌پذیر نیست.</p>
               ) : null}
             </div>
           </div>
@@ -459,7 +447,7 @@ export function SessionWizard() {
       {/* ---- calibration ---- */}
       {stage === 'calibration' ? (
         <Card>
-          <CardHeader title="کالیبراسیون ۵ نقطهای" subtitle="چهار گوشه صفحه و سپس مرکز — در حالت تمامصفحه ثبت شد." />
+          <CardHeader title="کالیبراسیون ۵ نقطه‌ای" subtitle="چهار گوشه صفحه و سپس مرکز — در حالت تمامصفحه ثبت شد." />
           {flowMessage ? (
             <div className="mx-6 mt-4 rounded-xl bg-error-soft px-4 py-2 text-center text-xs font-semibold text-error">
               {flowMessage}
@@ -480,20 +468,20 @@ export function SessionWizard() {
                   </div>
                 </div>
                 <p className="text-xs text-ink-muted">
-                  کالیبراسیون ذخیره شد. برای نمایش محرکها در تمامصفحه، مرحله بعد را آغاز کنید.
+                  کالیبراسیون ذخیره شد. برای نمایش محرک‌ها در تمامصفحه، مرحله بعد را آغاز کنید.
                 </p>
                 <Button
                   leftIcon={<ScanEye size={18} />}
                   onClick={() => void beginCollection()}
                   loading={creating}
                 >
-                  ادامه: آغاز جمعآوری ({stimuli.length} محرک)
+                  ادامه: آغاز جمع‌آوری ({stimuli.length} محرک)
                 </Button>
               </>
             ) : (
               <>
                 <CircleDot size={48} className="text-primary" />
-                <p className="text-sm text-ink-muted">کالیبراسیون در صفحه تمامصفحه آغاز میشود.</p>
+                <p className="text-sm text-ink-muted">کالیبراسیون در صفحه تمامصفحه آغاز می‌شود.</p>
                 <Button onClick={startCalibration}>شروع کالیبراسیون</Button>
               </>
             )}
@@ -509,15 +497,15 @@ export function SessionWizard() {
             pushFlow(`دریافت کالیبراسیون (${cal.points?.length ?? 0} نقطه)`);
             setCalibration(cal);
             collectionStartedRef.current = false;
-            setFlowMessage('کالیبراسیون تکمیل شد — در حال شروع جمعآوری…');
-            pushFlow('شروع انتقال به جمعآوری');
-            toast.success('کالیبراسیون ۵ نقطهای تکمیل شد');
+            setFlowMessage('کالیبراسیون تکمیل شد — در حال شروع جمع‌آوری…');
+            pushFlow('شروع انتقال به جمع‌آوری');
+            toast.success('کالیبراسیون ۵ نقطه‌ای تکمیل شد');
             void beginCollection(cal);
             // Last-resort escape hatch so the screen can never stay frozen.
             window.setTimeout(() => {
               if (collectionStartedRef.current) return;
               pushFlow('تایمآوت انتقال — بازگشت به کارت کالیبراسیون');
-              setFlowMessage('خطا: انتقال به جمعآوری ناموفق بود. لطفاً دوباره تلاش کنید.');
+              setFlowMessage('خطا: انتقال به جمع‌آوری ناموفق بود. لطفاً دوباره تلاش کنید.');
               void exitFullscreen();
               setStage('calibration');
             }, 6000);
@@ -569,7 +557,7 @@ export function SessionWizard() {
       {/* ---- quality result ---- */}
       {stage === 'result' && result ? (
         <Card>
-          <CardHeader title="نتیجه ارزیابی کیفیت" subtitle="بر اساس درجهبندی اعمالشده توسط سامانه" />
+          <CardHeader title="نتیجه ارزیابی کیفیت" subtitle="بر اساس درجه‌بندی اعمال‌شده توسط سامانه" />
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-3">
               <QualityBadge status={result.status} quality={result.quality} />
@@ -605,7 +593,7 @@ export function SessionWizard() {
                 <RawValues quality={result.quality} features={result.features} />
               </div>
             ) : (
-              <NotCalculated reason="کیفیت داده جلسه معتبر نیست؛ احتمال و ویژگیهای مدل محاسبه نمیشود." />
+              <NotCalculated reason="کیفیت داده جلسه معتبر نیست؛ احتمال و ویژگی‌های مدل محاسبه نمی‌شود." />
             )}
 
             <div className="flex flex-wrap gap-3">

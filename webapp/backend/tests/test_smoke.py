@@ -651,3 +651,75 @@ def test_sync_normalizes_legacy_sample_times_and_retries_once(client: TestClient
     assert quality["status"] == "VALID"
     assert quality["sample_count"] == 10
     assert 0 < quality["max_tracking_gap_s"] < 0.1
+
+
+def test_conners_caregivers_and_administrative_report(client: TestClient) -> None:
+    headers = _headers(client)
+    form = {
+        "version": "smoke-test-form",
+        "questions": [f"Test item {i}" for i in range(1, 29)],
+        "options": ["Never", "Rarely", "Often", "Always"],
+        "domains": [{"name": f"Domain {i + 1}", "items": list(range(i * 7 + 1, i * 7 + 8))} for i in range(4)],
+        "reversed_items": [1],
+    }
+    assert client.post("/api/v1/conners/forms", headers=headers, json={**form, "questions": form["questions"][:-1]}).status_code == 422
+    assert client.post("/api/v1/conners/forms", headers=headers, json=form).status_code == 201
+    assert client.post("/api/v1/conners/forms", headers=headers, json=form).status_code == 409
+    definitions = client.get("/api/v1/conners/forms", headers=headers).json()
+    definition = next(item for item in definitions if item["version"] == form["version"])
+    assert len(definition["questions"]) == 28 and "domains" not in definition
+
+    participant_id = _participant(client, "P-SMOKE-CONNERS")
+    url = f"/api/v1/participants/{participant_id}/conners"
+    father = {"version": form["version"], "caregiver": "father", "answers": [1] * 28}
+    response = client.post(url, headers=headers, json=father)
+    assert response.status_code == 200, response.text
+    assessment_id = response.json()["id"]
+    single = json.loads(response.json()["scores_json"])
+    assert single["informants"] == 1 and single["domains"]["Domain 1"] == 8
+    mother = {**father, "caregiver": "mother", "answers": [2] * 28, "assessment_id": assessment_id}
+    assert client.post(url, headers=headers, json=mother).status_code == 200
+    assert client.post(url, headers=headers, json={**mother, "answers": [0] * 28}).status_code == 409
+    saved = client.get(f"/api/v1/assessments/{assessment_id}", headers=headers)
+    combined = json.loads(saved.json()["scores_json"])
+    assert combined["informants"] == 2
+    assert combined["mean_answers"] == [1.5] * 28
+    assert combined["domains"] == {f"Domain {i}": 10.5 for i in range(1, 5)}
+    report = client.get("/api/v1/admin/clinical-reports", headers=headers, params={
+        "research_id": "P-SMOKE-CONNERS", "kind": "CONNERS", "since": "2000-01-01T00:00:00Z",
+    })
+    assert report.status_code == 200, report.text
+    assert report.json()["total"] == 1 and report.json()["items"][0]["id"] == assessment_id
+
+
+def test_seeded_conners_26_scores_against_supplied_key(client: TestClient) -> None:
+    headers = _headers(client)
+    version = "CPRS-R:S-FA-26-WHALAVA"
+    forms = client.get("/api/v1/conners/forms", headers=headers).json()
+    form = next(item for item in forms if item["version"] == version)
+    assert len(form["questions"]) == 26 and len(form["options"]) == 4
+
+    participant_id = _participant(client, "P-SMOKE-WHALAVA-26")
+    url = f"/api/v1/participants/{participant_id}/conners"
+    father = {"version": version, "caregiver": "father", "answers": [1] * 26}
+    assert client.post(url, headers=headers, json={**father, "answers": [1] * 28}).status_code == 422
+
+    response = client.post(url, headers=headers, json=father)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    single = json.loads(data["scores_json"])
+    assert single["instrument"] == "conners_parent_26"
+    assert list(single["domains"].values()) == [6, 6, 7, 12]
+    assert single["raw_total"] == 26
+
+    mother_answers = [1] * 26
+    mother_answers[10] = 3  # Item 11 contributes to both Oppositional and ADHD Index.
+    response = client.post(url, headers=headers, json={
+        "version": version, "caregiver": "mother",
+        "assessment_id": data["id"], "answers": mother_answers,
+    })
+    assert response.status_code == 200, response.text
+    combined = json.loads(response.json()["scores_json"])
+    assert combined["mean_answers"][10] == 2
+    assert list(combined["domains"].values()) == [7, 6, 7, 13]
+    assert combined["raw_total"] == 27 and combined["caregiver_totals"] == {"father": 26, "mother": 28}

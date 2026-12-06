@@ -13,6 +13,9 @@ import { Spinner } from '../components/ui/Spinner';
 import { useToast } from '../components/ui/Toast';
 import { QualityBadge } from '../components/QualityBadge';
 import { ParentRatingScale } from '../components/assessments/ParentRatingScale';
+import { useAuth } from '../lib/auth';
+import { Modal } from '../components/ui/Modal';
+import { ConnersQuestionnaire } from '../components/assessments/ConnersQuestionnaire';
 import { IvaCptTest } from '../components/assessments/IvaCptTest';
 
 export function ParticipantDetail() {
@@ -23,6 +26,8 @@ export function ParticipantDetail() {
   const [loading, setLoading] = useState(true);
   const [scaleOpen, setScaleOpen] = useState(false);
   const [cptOpen, setCptOpen] = useState(false);
+  const [connersOpen, setConnersOpen] = useState(false);
+  const { hasRole } = useAuth();
   const toast = useToast();
 
   useEffect(() => {
@@ -59,20 +64,23 @@ export function ParticipantDetail() {
   }
 
   if (!participant) {
-    return <EmptyState title="دادهای ثبت نشده است" description="شرکتکننده یافت نشد." />;
+    return <EmptyState title="داده‌ای ثبت نشده است" description="شرکت‌کننده یافت نشد." />;
   }
 
   return (
     <div>
       <PageHeader
-        eyebrow="نمایه شرکتکننده"
+        eyebrow="نمایه شرکت‌کننده"
         title={`شناسه پژوهشی ${participant.research_id}`}
-        subtitle="مشخصات، ارزیابیها و زمانبندی جلسات ثبتشده"
+        subtitle="مشخصات، ارزیابی‌ها و زمان‌بندی جلسات ثبت‌شده"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="accent" leftIcon={<Activity size={17} />} onClick={() => setCptOpen(true)}>
               تست IVA-2
             </Button>
+            {hasRole('admin', 'clinician') && (
+              <Button leftIcon={<ClipboardList size={17} />} onClick={() => setConnersOpen(true)}>اجرای کانرز</Button>
+            )}
             <Button leftIcon={<Sparkles size={17} />} onClick={() => setScaleOpen(true)}>
               تست والدین (SNAP-IV)
             </Button>
@@ -119,12 +127,12 @@ export function ParticipantDetail() {
         {/* assessments */}
         <Card className="lg:col-span-2">
           <CardHeader
-            title="ارزیابیها"
-            subtitle="نتایج ثبتشده پرسشنامه والدین، کانرز و IVA-2"
+            title="ارزیابی‌ها"
+            subtitle="نتایج ثبت‌شده پرسشنامه والدین، کانرز و IVA-2"
             action={<ClipboardList size={18} className="text-ink-subtle" />}
           />
           {assessments.length === 0 ? (
-            <EmptyState compact icon={<FileText size={22} />} title="دادهای ثبت نشده است" description="هیچ ارزیابیی برای این شرکتکننده ثبت نشده است." />
+            <EmptyState compact icon={<FileText size={22} />} title="داده‌ای ثبت نشده است" description="هیچ ارزیابی برای این شرکت‌کننده ثبت نشده است." />
           ) : (
             <div className="space-y-3">
               {assessments.map((a) => {
@@ -207,9 +215,9 @@ export function ParticipantDetail() {
 
       {/* sessions timeline */}
       <Card className="mt-5">
-        <CardHeader title="زمانبندی جلسات" subtitle="تمام جلسات ردیابی چشم این شرکتکننده" />
+        <CardHeader title="زمان‌بندی جلسات" subtitle="تمام جلسات ردیابی چشم این شرکت‌کننده" />
         {sessions.length === 0 ? (
-          <EmptyState compact icon={<CalendarDays size={22} />} title="دادهای ثبت نشده است" description="هیچ جلسهای برای این شرکتکننده ثبت نشده است." />
+          <EmptyState compact icon={<CalendarDays size={22} />} title="داده‌ای ثبت نشده است" description="هیچ جلسه‌ای برای این شرکت‌کننده ثبت نشده است." />
         ) : (
           <ol className="relative space-y-4 pr-6">
             <span className="absolute right-[9px] top-2 h-[calc(100%-16px)] w-px bg-border" />
@@ -223,7 +231,7 @@ export function ParticipantDetail() {
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-surface-2/40 px-4 py-3 transition-colors hover:border-primary/40 hover:bg-primary-soft/30"
                   >
                     <div>
-                      <p className="nums text-xs font-bold text-ink">جلسه #{s.id} — {codeLabel(s.label)}</p>
+                      <p className="nums text-xs font-bold text-ink">جلسهٔ شمارهٔ {s.id}</p>
                       <p className="mt-0.5 text-[11px] text-ink-muted">{formatDateTime(s.started_at)}</p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -236,6 +244,15 @@ export function ParticipantDetail() {
           </ol>
         )}
       </Card>
+
+      <Modal open={connersOpen} title="اجرای کانرز والدین" size="lg" onClose={() => setConnersOpen(false)}>
+        <ConnersQuestionnaire
+          key={participant.id}
+          participantId={String(participant.id)}
+          assessments={assessments.filter((entry) => entry.participant_id === participant.id)}
+          onSaved={(saved) => setAssessments((previous) => [saved, ...previous.filter((entry) => entry.id !== saved.id)])}
+        />
+      </Modal>
 
       <ParentRatingScale
         open={scaleOpen}

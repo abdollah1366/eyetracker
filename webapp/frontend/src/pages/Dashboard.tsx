@@ -87,7 +87,7 @@ export function Dashboard() {
       [
         { name: 'معتبر', value: validCount, key: 'VALID' },
         { name: 'نامعتبر', value: invalidCount, key: 'INVALID' },
-        { name: 'در حال جمعآوری', value: collectingCount, key: 'COLLECTING' },
+        { name: 'در حال جمع‌آوری', value: collectingCount, key: 'COLLECTING' },
       ].filter((d) => d.value > 0),
     [validCount, invalidCount, collectingCount],
   );
@@ -107,7 +107,6 @@ export function Dashboard() {
         </Link>
       ),
     },
-    { key: 'label', header: 'گروه', render: (row) => codeLabel(row.label) },
     {
       key: 'quality',
       header: 'کیفیت',
@@ -126,7 +125,7 @@ export function Dashboard() {
       <PageHeader
         eyebrow="نمای کلی"
         title="داشبورد"
-        subtitle="خلاصهای از وضعیت جلسات، شرکتکنندگان و مدلهای ثبتشده در سامانه."
+        subtitle="خلاصه‌ای از وضعیت جلسات، شرکت‌کنندگان و مدل‌های ثبت‌شده در سامانه."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -154,7 +153,7 @@ export function Dashboard() {
           tone="primary"
         />
         <StatCard
-          label="شرکتکنندگان"
+          label="شرکت‌کنندگان"
           value={loading ? '—' : enNumber(participants.length)}
           icon={<Users size={20} />}
           loading={loading}
@@ -169,9 +168,9 @@ export function Dashboard() {
           tone="success"
         />
         <StatCard
-          label="نسخههای مدل"
+          label="نسخه‌های مدل"
           value={loading ? '—' : enNumber(models.length)}
-          hint={readiness ? `${enNumber(readiness.labeled_participants)}/${enNumber(readiness.required_participants)} مراجع برچسبخورده` : undefined}
+          hint={readiness ? `${enNumber(readiness.labeled_participants)}/${enNumber(readiness.required_participants)} مراجع برچسب‌خورده` : undefined}
           icon={<BrainCircuit size={20} />}
           loading={loading}
           tone="accent"
@@ -186,7 +185,7 @@ export function Dashboard() {
               <Spinner />
             </div>
           ) : sessionsByDay.length === 0 ? (
-            <EmptyState compact title="دادهای ثبت نشده است" description="با ثبت اولین جلسه، نمودار نمایش داده میشود." />
+            <EmptyState compact title="داده‌ای ثبت نشده است" description="با ثبت اولین جلسه، نمودار نمایش داده می‌شود." />
           ) : (
             <div dir="ltr" className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -206,13 +205,13 @@ export function Dashboard() {
         </Card>
 
         <Card>
-          <CardHeader title="توزیع کیفیت" subtitle="وضعیت درجهبندی کیفیت جلسات" />
+          <CardHeader title="توزیع کیفیت" subtitle="وضعیت درجه‌بندی کیفیت جلسات" />
           {loading ? (
             <div className="flex h-64 items-center justify-center">
               <Spinner />
             </div>
           ) : qualityData.length === 0 ? (
-            <EmptyState compact title="دادهای ثبت نشده است" />
+            <EmptyState compact title="داده‌ای ثبت نشده است" />
           ) : (
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -241,7 +240,7 @@ export function Dashboard() {
         <div className="flex items-center justify-between px-5 py-4 sm:px-6">
           <div>
             <h3 className="text-base font-bold text-ink">جلسات اخیر</h3>
-            <p className="mt-1 text-xs text-ink-muted">آخرین جلسات ثبتشده</p>
+            <p className="mt-1 text-xs text-ink-muted">آخرین جلسات ثبت‌شده</p>
           </div>
           <Link
             to="/participants"
@@ -255,8 +254,8 @@ export function Dashboard() {
           data={recent}
           rowKey={(row) => row.id}
           loading={loading}
-          emptyTitle="دادهای ثبت نشده است"
-          emptyDescription="هنوز جلسهای ثبت نشده است."
+          emptyTitle="داده‌ای ثبت نشده است"
+          emptyDescription="هنوز جلسه‌ای ثبت نشده است."
           onRowClick={(row) => (window.location.href = `/sessions/${row.id}`)}
         />
       </Card>

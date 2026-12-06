@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Clinic, QualityConfig, User
+from app.models import Clinic, ConnersForm, QualityConfig, User
+from app.routers.conners import FormRegistration
 from app.security import hash_password
 
 
@@ -46,4 +49,9 @@ def seed_db(db: Session) -> None:
                 max_calibration_error_px=settings.MAX_CALIBRATION_ERROR_PX,
             )
         )
+    definition_path = Path(__file__).parent / "forms" / "conners-parent-fa-26.json"
+    form = FormRegistration.model_validate_json(definition_path.read_text(encoding="utf-8"))
+    if db.get(ConnersForm, form.version) is None:
+        db.add(ConnersForm(version=form.version, definition_json=form.model_dump_json()))
+
     db.commit()
