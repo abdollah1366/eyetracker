@@ -20,6 +20,7 @@ from statistics import NormalDist
 from typing import Any
 
 PROTOCOL_VERSION = "IVA-CPT-1"
+RANDOMIZED_VERSION = "IVA-CPT-2"
 TRIALS_PER_MODALITY = 20
 TARGET_DIGIT = 1
 NON_TARGET_DIGIT = 2
@@ -44,9 +45,9 @@ def _digit_sequence(rng: random.Random, n: int) -> list[int]:
     return [TARGET_DIGIT if i % 2 == 0 else NON_TARGET_DIGIT for i in range(n)]
 
 
-def protocol() -> dict[str, Any]:
-    """Return the deterministic, server-owned trial protocol."""
-    rng = random.Random(20261122)
+def protocol(seed: int | None = None) -> dict[str, Any]:
+    """Generate an ordered trial sequence that the server can rebuild when scoring."""
+    rng = random.Random(20261122 if seed is None else seed)
     trials: list[dict[str, Any]] = []
     index = 0
     for modality in MODALITIES:
@@ -54,7 +55,8 @@ def protocol() -> dict[str, Any]:
             trials.append({"index": index, "modality": modality, "digit": digit})
             index += 1
     return {
-        "protocol_version": PROTOCOL_VERSION,
+        "protocol_version": PROTOCOL_VERSION if seed is None else RANDOMIZED_VERSION,
+        "seed": seed,
         "stimulus_duration_ms": STIMULUS_DURATION_MS,
         "inter_trial_interval_ms": INTER_TRIAL_INTERVAL_MS,
         "total_trials": len(trials),
@@ -105,12 +107,13 @@ def _score_group(trials: list[dict[str, Any]], results: dict[int, dict[str, Any]
         count = int(result.get("response_count") or 0)
         responded = reaction is not None
 
+        if count > 1:
+            multiple_responses += 1
+
         if trial["digit"] == TARGET_DIGIT:
             if responded:
                 hits += 1
                 hit_rts.append(float(reaction))
-                if count > 1:
-                    multiple_responses += 1
             else:
                 misses += 1
         else:
@@ -140,9 +143,9 @@ def _score_group(trials: list[dict[str, Any]], results: dict[int, dict[str, Any]
     }
 
 
-def score_cpt(results: list[dict[str, Any]]) -> dict[str, Any]:
+def score_cpt(results: list[dict[str, Any]], seed: int | None = None) -> dict[str, Any]:
     """Recompute all scores from raw per-trial results. Caller validates shape."""
-    proto = protocol()
+    proto = protocol(seed)
     trials = proto["trials"]
     by_index = {result["trial_index"]: result for result in results}
 
@@ -167,7 +170,13 @@ def score_cpt(results: list[dict[str, Any]]) -> dict[str, Any]:
 
     return {
         "instrument": "IVA-CPT",
-        "protocol_version": PROTOCOL_VERSION,
+        "protocol_version": proto["protocol_version"],
+        "seed": seed,
+        "trial_results": [
+            {**trial, "reaction_ms": by_index[trial["index"]]["reaction_ms"],
+             "response_count": by_index[trial["index"]]["response_count"]}
+            for trial in trials
+        ],
         "target_digit": TARGET_DIGIT,
         "non_target_digit": NON_TARGET_DIGIT,
         "per_modality": per_modality,

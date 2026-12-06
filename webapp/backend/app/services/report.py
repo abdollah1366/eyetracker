@@ -77,6 +77,13 @@ def _conners_report_scores(scores_json: str) -> dict:
     return scores
 
 
+def _iva_report_scores(scores_json: str) -> dict:
+    scores = _json_load(scores_json, {})
+    if not isinstance(scores, dict):
+        return {}
+    return {key: value for key, value in scores.items() if key != "trial_results"}
+
+
 def build_report(db: Session, session_id: int) -> dict[str, Any] | None:
     """Build the 10-section report for a session using only stored real data."""
     session = db.get(EyeTrackingSession, session_id)
@@ -191,7 +198,7 @@ def build_report(db: Session, session_id: int) -> dict[str, Any] | None:
                 {
                     "id": a.id,
                     "version": a.version,
-                    "scores": _json_load(a.scores_json, {}),
+                    "scores": _iva_report_scores(a.scores_json),
                     "assessed_at": a.assessed_at.isoformat() if a.assessed_at else None,
                 }
                 for a in iva2

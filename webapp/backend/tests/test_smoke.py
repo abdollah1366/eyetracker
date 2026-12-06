@@ -723,3 +723,28 @@ def test_seeded_conners_26_scores_against_supplied_key(client: TestClient) -> No
     assert combined["mean_answers"][10] == 2
     assert list(combined["domains"].values()) == [7, 6, 7, 13]
     assert combined["raw_total"] == 27 and combined["caregiver_totals"] == {"father": 26, "mother": 28}
+
+
+def test_randomized_cpt_rebuilds_the_served_sequence_and_persists_raw_trials(client: TestClient) -> None:
+    headers = _headers(client)
+    url = "/api/v1/cpt/protocol?randomized=true"
+    first = client.get(url, headers=headers).json()
+    second = client.get(url, headers=headers).json()
+    assert first["protocol_version"] == "IVA-CPT-2"
+    assert first["seed"] != second["seed"]
+    assert first["trials"] != second["trials"]
+    participant_id = _participant(client, "P-SMOKE-RANDOM-CPT")
+    submit_url = f"/api/v1/participants/{participant_id}/iva-cpt"
+    results = [
+        {"trial_index": trial["index"], "reaction_ms": 275 if trial["digit"] == 1 else None,
+         "response_count": int(trial["digit"] == 1)}
+        for trial in first["trials"]
+    ]
+    incomplete = {"protocol_version": "IVA-CPT-2", "results": results}
+    assert client.post(submit_url, headers=headers, json=incomplete).status_code == 422
+    response = client.post(submit_url, headers=headers, json={**incomplete, "seed": first["seed"]})
+    assert response.status_code == 201, response.text
+    data = json.loads(response.json()["scores_json"])
+    assert data["overall"]["hits"] == 20
+    assert data["overall"]["false_alarms"] == 0
+    assert [entry["digit"] for entry in data["trial_results"]] == [entry["digit"] for entry in first["trials"]]

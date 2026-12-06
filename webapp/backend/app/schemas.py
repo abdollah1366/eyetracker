@@ -6,9 +6,10 @@ import json
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from app.config import settings
+from app.services.cpt import INTER_TRIAL_INTERVAL_MS, STIMULUS_DURATION_MS
 
 Role = Literal["admin", "clinician", "researcher"]
 SessionLabel = Literal["ADHD", "CONTROL", "UNKNOWN"]
@@ -479,6 +480,7 @@ class CptTrialDefinition(BaseModel):
 
 class CptProtocol(BaseModel):
     protocol_version: str
+    seed: int | None = None
     stimulus_duration_ms: int
     inter_trial_interval_ms: int
     total_trials: int
@@ -496,10 +498,23 @@ class CptTrialResultIn(BaseModel):
 class CptSubmission(BaseModel):
     """Raw per-trial responses; every score is recomputed server-side."""
 
-    protocol_version: Literal["IVA-CPT-1"] = "IVA-CPT-1"
+    protocol_version: Literal["IVA-CPT-1", "IVA-CPT-2"] = "IVA-CPT-1"
+    seed: int | None = Field(default=None, ge=1, le=2**32 - 1)
     results: list[CptTrialResultIn]
     notes: str | None = None
     assessed_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _check_protocol(self):
+        if (self.protocol_version == "IVA-CPT-2") != (self.seed is not None):
+            raise ValueError("شناسهٔ ترتیب محرک‌ها با نسخهٔ آزمون هم‌خوانی ندارد.")
+        response_window_ms = STIMULUS_DURATION_MS + INTER_TRIAL_INTERVAL_MS
+        if self.seed is not None and any(
+            trial.reaction_ms is not None and trial.reaction_ms > response_window_ms
+            for trial in self.results
+        ):
+            raise ValueError("زمان واکنش باید در بازهٔ پاسخ همان محرک باشد.")
+        return self
 
     @field_validator("results")
     @classmethod

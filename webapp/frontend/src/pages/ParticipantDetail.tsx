@@ -76,7 +76,7 @@ export function ParticipantDetail() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="accent" leftIcon={<Activity size={17} />} onClick={() => setCptOpen(true)}>
-              تست IVA-2
+              آزمون دیداری و شنیداری
             </Button>
             {hasRole('admin', 'clinician') && (
               <Button leftIcon={<ClipboardList size={17} />} onClick={() => setConnersOpen(true)}>اجرای کانرز</Button>
@@ -272,7 +272,7 @@ export function ParticipantDetail() {
         onClose={() => setCptOpen(false)}
         onSaved={() => {
           reloadAssessments();
-          toast.success('نتیجه تست IVA-2 در پرونده مراجع ذخیره شد.');
+          toast.success('نتیجهٔ آزمون دیداری و شنیداری در پروندهٔ مراجع ذخیره شد.');
         }}
       />
     </div>
