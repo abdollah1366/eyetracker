@@ -237,7 +237,7 @@ export const ratingScalesApi = {
 
 /** Open IVA-style CPT: server-owned protocol + server-side scoring. */
 export const cptApi = {
-  protocol: () => unwrap<CptProtocol>({ method: 'GET', url: '/cpt/protocol' }),
+  protocol: () => unwrap<CptProtocol>({ method: 'GET', url: '/cpt/protocol', params: { mixed: true } }),
   submit: (participantId: number | string, body: CptSubmission) =>
     unwrap<Assessment>({
       method: 'POST',

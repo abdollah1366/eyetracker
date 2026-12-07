@@ -723,3 +723,58 @@ def test_seeded_conners_26_scores_against_supplied_key(client: TestClient) -> No
     assert combined["mean_answers"][10] == 2
     assert list(combined["domains"].values()) == [7, 6, 7, 13]
     assert combined["raw_total"] == 27 and combined["caregiver_totals"] == {"father": 26, "mother": 28}
+
+
+def test_randomized_cpt_rebuilds_the_served_sequence_and_persists_raw_trials(client: TestClient) -> None:
+    headers = _headers(client)
+    url = "/api/v1/cpt/protocol?randomized=true"
+    first = client.get(url, headers=headers).json()
+    second = client.get(url, headers=headers).json()
+    assert first["protocol_version"] == "IVA-CPT-2"
+    assert first["seed"] != second["seed"]
+    assert first["trials"] != second["trials"]
+    participant_id = _participant(client, "P-SMOKE-RANDOM-CPT")
+    submit_url = f"/api/v1/participants/{participant_id}/iva-cpt"
+    results = [
+        {"trial_index": trial["index"], "reaction_ms": 275 if trial["digit"] == 1 else None,
+         "response_count": int(trial["digit"] == 1)}
+        for trial in first["trials"]
+    ]
+    incomplete = {"protocol_version": "IVA-CPT-2", "results": results}
+    assert client.post(submit_url, headers=headers, json=incomplete).status_code == 422
+    response = client.post(submit_url, headers=headers, json={**incomplete, "seed": first["seed"]})
+    assert response.status_code == 201, response.text
+    data = json.loads(response.json()["scores_json"])
+    assert data["overall"]["hits"] == 20
+    assert data["overall"]["false_alarms"] == 0
+    assert [entry["digit"] for entry in data["trial_results"]] == [entry["digit"] for entry in first["trials"]]
+
+
+def test_mixed_cpt_covers_twelve_minutes_and_compares_sustained_performance(client: TestClient) -> None:
+    from collections import Counter
+
+    headers = _headers(client)
+    protocol = client.get("/api/v1/cpt/protocol?mixed=true", headers=headers).json()
+    assert protocol["protocol_version"] == "IVA-CPT-3"
+    assert protocol["total_trials"] == 360
+    assert (protocol["stimulus_duration_ms"] + protocol["inter_trial_interval_ms"]) * 360 == 720_000
+    for start in range(0, 360, 60):
+        combos = Counter((item["modality"], item["digit"]) for item in protocol["trials"][start:start + 60])
+        assert len(combos) == 4 and set(combos.values()) == {15}
+
+    participant = _participant(client, "P-SMOKE-MIXED-CPT")
+    results = [
+        {"trial_index": trial["index"], "reaction_ms": 400 if trial["digit"] == 1 and trial["index"] < 300 else None,
+         "response_count": int(trial["digit"] == 1 and trial["index"] < 300)}
+        for trial in protocol["trials"]
+    ]
+    response = client.post(f"/api/v1/participants/{participant}/iva-cpt", headers=headers, json={
+        "protocol_version": protocol["protocol_version"], "seed": protocol["seed"], "results": results,
+    })
+    assert response.status_code == 201, response.text
+    data = json.loads(response.json()["scores_json"])
+    assert len(data["periods"]) == 6 and len(data["trial_results"]) == 360
+    assert data["periods"][0]["overall"]["accuracy"] == 1
+    assert data["periods"][-1]["overall"]["accuracy"] == 0.5
+    assert data["overall"]["accuracy_change"] == -0.5 and data["overall"]["mean_rt_change_ms"] is None
+    assert data["overall"]["mean_hit_rt_ms"] == 400 and data["overall"]["rt_cv"] == 0

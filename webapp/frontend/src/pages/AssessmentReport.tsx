@@ -4,16 +4,8 @@ import { apiErrorMessage, clinicalReportsApi, participantsApi } from '../lib/api
 import { assessmentScores, codeLabel, formatDate, formatNumber, isConnersQuestionnaire } from '../lib/format';
 import type { Assessment, Participant } from '../lib/types';
 import { Button } from '../components/ui/Button';
-
-const cptLabels: Record<string, string> = {
-  hits: 'پاسخ‌های درست',
-  false_alarms: 'پاسخ‌های اشتباه به محرک غیرهدف',
-  hit_rate: 'نسبت پاسخ‌های درست',
-  false_alarm_rate: 'نسبت پاسخ‌های اشتباه',
-  d_prime: 'شاخص تمایز',
-  mean_hit_rt_ms: 'میانگین زمان واکنش درست (میلی‌ثانیه)',
-  rt_sd_ms: 'انحراف معیار زمان واکنش (میلی‌ثانیه)',
-};
+import { IvaOfficialReport } from '../components/assessments/IvaOfficialScores';
+import { CptResults } from '../components/assessments/CptResults';
 
 function scoreEntries(value: unknown): [string, string | number][] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
@@ -46,7 +38,8 @@ export function AssessmentReport() {
   const caregiverDomains = conners && scores.caregiver_domains && typeof scores.caregiver_domains === 'object'
     ? Object.entries(scores.caregiver_domains) : [];
   const cpt = scores.instrument === 'IVA-CPT';
-  const rows = scoreEntries(conners ? scores.domains : cpt ? scores.overall : scores);
+  const official = scores.instrument === 'IVA2_EXTERNAL';
+  const rows = scoreEntries(conners ? scores.domains : scores);
   const caregiverTotals = scoreEntries(scores.caregiver_totals);
   return (
     <main dir="rtl" className="mx-auto max-w-3xl p-6 text-ink print:max-w-none print:p-0 print:text-black">
@@ -62,6 +55,7 @@ export function AssessmentReport() {
         {conners && <div><dt>پاسخ‌دهندگان</dt><dd>{caregiverDomains.map(([role]) => role === 'father' ? 'پدر' : 'مادر').join(' و ')}</dd></div>}
       </dl>
       {conners && <p className="mb-3">نمرهٔ خام هر حیطه برای یک مراقب، بر اساس پاسخ همان مراقب است. با دو پاسخ‌دهنده، ستون نتیجه میانگین نمره‌های پدر و مادر را نشان می‌دهد.</p>}
+      {cpt ? <CptResults scores={scores} /> : official ? <IvaOfficialReport scores={scores} /> : (
       <table className="w-full border-collapse text-right">
         <thead><tr className="border-b border-border">
           <th className="py-2">{conners ? 'حیطه' : 'شاخص'}</th>
@@ -70,7 +64,7 @@ export function AssessmentReport() {
         </tr></thead>
         <tbody>
           {rows.map(([name, value]) => <tr key={name} className="border-b border-border">
-            <th scope="row" className="py-2 font-normal">{cptLabels[name] ?? name}</th>
+            <th scope="row" className="py-2 font-normal">{name}</th>
             {caregiverDomains.length === 2 && caregiverDomains.map(([role, domain]) => {
               const score = scoreEntries(domain).find(([key]) => key === name)?.[1];
               return <td key={role}>{typeof score === 'number' ? formatNumber(score) : '—'}</td>;
@@ -89,8 +83,9 @@ export function AssessmentReport() {
           )}
         </tbody>
       </table>
-      {!rows.length && <p className="my-4">نمره‌ای برای نمایش در این گزارش ثبت نشده است.</p>}
-      <p className="mt-6">{conners ? 'این گزارش نمره‌های خام را نشان می‌دهد. ' : ''}تفسیر نتیجه بر عهدهٔ درمانگر و با توجه به سایر یافته‌هاست.</p>
+      )}
+      {!cpt && !official && !rows.length && <p className="my-4">نمره‌ای برای نمایش در این گزارش ثبت نشده است.</p>}
+      {!cpt && !official && <p className="mt-6">{conners ? 'این گزارش نمره‌های خام را نشان می‌دهد. ' : ''}تفسیر نتیجه بر عهدهٔ درمانگر و با توجه به سایر یافته‌هاست.</p>}
     </main>
   );
 }

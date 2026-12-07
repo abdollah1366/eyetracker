@@ -1,425 +1,337 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Headphones, Monitor, Play, RotateCcw, Volume2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Headphones, Monitor, Play } from 'lucide-react';
 import { apiErrorMessage, cptApi } from '../../lib/api';
-import { assessmentScores, formatDecimal } from '../../lib/format';
-import type { Assessment, CptProtocol, CptTrialResult } from '../../lib/types';
-import { Badge } from '../ui/Badge';
+import { assessmentScores, formatNumber } from '../../lib/format';
+import type { Assessment, CptProtocol, CptTrial, CptTrialResult } from '../../lib/types';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { Spinner } from '../ui/Spinner';
+import { CptResults } from './CptResults';
+import { createCptAudio } from './cptAudio';
 
-type Phase = 'intro' | 'countdown' | 'running' | 'saving' | 'result';
-
-const delay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
-
-type Metric = { label: string; key: string; suffix?: string };
-
-const MODALITY_METRICS: Metric[] = [
-  { label: 'اصبت (Hit)', key: 'hits' },
-  { label: 'از دست رفته (Miss)', key: 'misses' },
-  { label: 'خطای کاذب (FA)', key: 'false_alarms' },
-  { label: 'رد درست (CR)', key: 'correct_rejections' },
-  { label: 'نرخ اصابت', key: 'hit_rate' },
-  { label: 'نرخ خطای کاذب', key: 'false_alarm_rate' },
-  { label: "حساسیت (d')", key: 'd_prime' },
-  { label: 'میانگین واکنش (ms)', key: 'mean_hit_rt_ms' },
+type Phase = 'intro' | 'preparing' | 'practice' | 'practiceDone' | 'countdown' | 'running' | 'saving' | 'result';
+const practiceTrials: CptTrial[] = [
+  { index: 0, modality: 'visual', digit: 1 },
+  { index: 1, modality: 'visual', digit: 2 },
+  { index: 2, modality: 'auditory', digit: 2 },
+  { index: 3, modality: 'auditory', digit: 1 },
+  { index: 4, modality: 'visual', digit: 2 },
+  { index: 5, modality: 'visual', digit: 1 },
+  { index: 6, modality: 'auditory', digit: 1 },
+  { index: 7, modality: 'auditory', digit: 2 },
 ];
+const PRACTICE_DURATION_MS = 30_000;
+const PRACTICE_SLOT_MS = PRACTICE_DURATION_MS / practiceTrials.length;
+const PRACTICE_FEEDBACK_MS = 1_250;
+type Run = { protocol: CptProtocol; results: CptTrialResult[]; assessedAt: string };
+const delay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-/**
- * Open IVA-style CPT. Target = digit 1, non-target = 2, in a visual block and
- * an auditory block. Trial timing and scoring are fully server-owned; this
- * component only records response times and submits raw results.
- */
-export function IvaCptTest({
-  open,
-  participantId,
-  participantLabel,
-  onClose,
-  onSaved,
-}: {
+export function IvaCptTest({ open, participantId, participantLabel, onClose, onSaved }: {
   open: boolean;
   participantId: number | string;
   participantLabel: string;
   onClose: () => void;
   onSaved: (assessment: Assessment) => void;
 }) {
-  const [protocol, setProtocol] = useState<CptProtocol | null>(null);
   const [phase, setPhase] = useState<Phase>('intro');
   const [countdown, setCountdown] = useState(3);
-  const [currentIndex, setCurrentIndex] = useState(-1);
-  const [showingStimulus, setShowingStimulus] = useState(false);
+  const [trial, setTrial] = useState<CptTrial | null>(null);
+  const [showing, setShowing] = useState(false);
+  const [total, setTotal] = useState(0);
   const [saved, setSaved] = useState<Assessment | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState<{ correct: boolean; message: string } | null>(null);
+  const [practiceScore, setPracticeScore] = useState(0);
+  const [practiceStartedAt, setPracticeStartedAt] = useState(0);
+  const [practiceSeconds, setPracticeSeconds] = useState(30);
 
-  const phaseRef = useRef<Phase>('intro');
-  const abortRef = useRef(false);
-  const resultsRef = useRef<Record<number, CptTrialResult>>({});
-  const activeIndexRef = useRef(-1);
-  const respondedRef = useRef(false);
-  const countRef = useRef(0);
-  const onsetRef = useRef(0);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const [responsePulse, setResponsePulse] = useState(0);
+  const runId = useRef(0);
+  const runPending = useRef(false);
+  const completed = useRef<Run | null>(null);
+  const active = useRef<{ result: CptTrialResult; started: number; duration: number } | null>(null);
+  const audio = useRef<ReturnType<typeof createCptAudio> | null>(null);
+  const practiced = useRef(false);
 
-  const setPhaseSafe = (next: Phase) => {
-    phaseRef.current = next;
-    setPhase(next);
-  };
+  const closeAudio = useCallback(() => {
+    audio.current?.dispose();
+    audio.current = null;
+  }, []);
 
   useEffect(() => {
     if (!open) return;
-    abortRef.current = true;
-    setProtocol(null);
-    setPhaseSafe('intro');
-    setCurrentIndex(-1);
-    setShowingStimulus(false);
+    setPhase('intro');
     setSaved(null);
-    setError(null);
-    setLoading(true);
-    cptApi
-      .protocol()
-      .then(setProtocol)
-      .catch((err) => setError(apiErrorMessage(err)))
-      .finally(() => setLoading(false));
+    setError('');
+    setFeedback(null);
+    practiced.current = false;
     return () => {
-      abortRef.current = true;
-      window.speechSynthesis?.cancel();
-      void audioCtxRef.current?.close();
-      audioCtxRef.current = null;
+      runId.current += 1;
+      runPending.current = false;
+      active.current = null;
+      completed.current = null;
+      closeAudio();
     };
-  }, [open]);
-
-  const playStimulus = useCallback((digit: 1 | 2) => {
-    // Spoken Persian digit is the primary auditory cue.
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(digit === 1 ? 'یک' : 'دو');
-      utterance.lang = 'fa-IR';
-      utterance.rate = 1;
-      utterance.pitch = digit === 1 ? 1.25 : 0.85;
-      try {
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        /* speech is optional; the tone below carries the cue */
-      }
-    }
-    // A crisp redundant tone: high = target (1), low = non-target (2).
-    const ctx = audioCtxRef.current;
-    if (ctx) {
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
-      oscillator.type = 'sine';
-      oscillator.frequency.value = digit === 1 ? 1000 : 500;
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.4);
-      oscillator.connect(gain).connect(ctx.destination);
-      oscillator.start();
-      oscillator.stop(ctx.currentTime + 0.45);
-    }
-  }, []);
+  }, [open, participantId, closeAudio]);
 
   const recordResponse = useCallback(() => {
-    if (phaseRef.current !== 'running') return;
-    const index = activeIndexRef.current;
-    if (index < 0) return;
-    const elapsed = Math.max(0, performance.now() - onsetRef.current);
-    if (!respondedRef.current) {
-      respondedRef.current = true;
-      countRef.current = 1;
-      resultsRef.current[index] = {
-        trial_index: index,
-        reaction_ms: Math.round(elapsed),
-        response_count: 1,
-      };
-    } else {
-      countRef.current += 1;
-      const existing = resultsRef.current[index];
-      if (existing) existing.response_count = countRef.current;
-    }
-    setResponsePulse(Date.now());
+    const window = active.current;
+    if (!window) return;
+    const elapsed = performance.now() - window.started;
+    if (elapsed < 0 || elapsed >= window.duration) return;
+    window.result.reaction_ms ??= Math.round(elapsed);
+    window.result.response_count = Math.min(window.result.response_count + 1, 50);
   }, []);
 
-  // Space bar response, exactly like the on-screen button.
   useEffect(() => {
-    if (phase !== 'running') return;
+    if (phase !== 'running' && phase !== 'practice') return;
     const handler = (event: KeyboardEvent) => {
-      if (event.code === 'Space' || event.key === ' ') {
-        event.preventDefault();
-        recordResponse();
-      }
+      if (event.code !== 'Space') return;
+      event.preventDefault();
+      if (!event.repeat) recordResponse();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [phase, recordResponse]);
 
-  const submit = useCallback(
-    async (proto: CptProtocol) => {
-      setPhaseSafe('saving');
-      const results: CptTrialResult[] = proto.trials.map((trial, index) =>
-        resultsRef.current[index] ?? { trial_index: index, reaction_ms: null, response_count: 0 },
-      );
-      try {
-        const created = await cptApi.submit(participantId, {
-          protocol_version: proto.protocol_version,
-          results,
-          assessed_at: new Date().toISOString(),
-        });
-        setSaved(created);
-        setPhaseSafe('result');
-        onSaved(created);
-      } catch (err) {
-        setError(apiErrorMessage(err));
-        setPhaseSafe('result');
-      }
-    },
-    [participantId, onSaved],
-  );
+  useEffect(() => {
+    if (phase !== 'preparing' && phase !== 'practice' && phase !== 'countdown' && phase !== 'running') return;
+    const visibility = () => {
+      if (!document.hidden) return;
+      runId.current += 1;
+      runPending.current = false;
+      active.current = null;
+      closeAudio();
+      setFeedback(null);
+      setError('صفحه پنهان شد و اجرا متوقف شد. این مرحله را دوباره شروع کنید.');
+      setPhase(practiced.current ? 'practiceDone' : 'intro');
+    };
+    document.addEventListener('visibilitychange', visibility);
+    return () => document.removeEventListener('visibilitychange', visibility);
+  }, [phase, closeAudio]);
 
-  const start = async () => {
-    if (!protocol) return;
+  useEffect(() => {
+    if (phase !== 'practice') return;
+    const update = () => {
+      const remaining = PRACTICE_DURATION_MS - (performance.now() - practiceStartedAt);
+      setPracticeSeconds(Math.max(0, Math.ceil(remaining / 1000)));
+    };
+    update();
+    const timer = window.setInterval(update, 100);
+    return () => window.clearInterval(timer);
+  }, [phase, practiceStartedAt]);
+
+  const submit = async (run: Run, id: number) => {
+    setError('');
+    setPhase('saving');
     try {
-      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (Ctor && !audioCtxRef.current) audioCtxRef.current = new Ctor();
-      await audioCtxRef.current?.resume();
-    } catch {
-      /* audio is optional; speech may still work */
+      const assessment = await cptApi.submit(participantId, {
+        protocol_version: run.protocol.protocol_version,
+        seed: run.protocol.seed,
+        results: run.results,
+        assessed_at: run.assessedAt,
+      });
+      if (runId.current !== id) return;
+      setSaved(assessment);
+      onSaved(assessment);
+    } catch (err) {
+      if (runId.current === id) setError(apiErrorMessage(err));
+    } finally {
+      if (runId.current === id) setPhase('result');
     }
-    setError(null);
-    resultsRef.current = {};
-    abortRef.current = false;
-    setPhaseSafe('countdown');
-    for (let n = 3; n >= 1; n -= 1) {
-      if (abortRef.current) return;
-      setCountdown(n);
-      await delay(1000);
-    }
-    if (abortRef.current) return;
-    setPhaseSafe('running');
+  };
 
-    for (let index = 0; index < protocol.trials.length; index += 1) {
-      if (abortRef.current) return;
-      const trial = protocol.trials[index];
-      activeIndexRef.current = index;
-      respondedRef.current = false;
-      countRef.current = 0;
-      setCurrentIndex(index);
-      setResponsePulse(0);
-      setShowingStimulus(true);
-      onsetRef.current = performance.now();
-      if (trial.modality === 'auditory') playStimulus(trial.digit);
-      await delay(protocol.stimulus_duration_ms);
-      if (abortRef.current) return;
-      setShowingStimulus(false);
-      window.speechSynthesis?.cancel();
-      await delay(protocol.inter_trial_interval_ms);
+  const start = async (practice: boolean) => {
+    if (runPending.current || (!practice && !practiced.current)) return;
+    runPending.current = true;
+    const id = ++runId.current;
+    const alive = () => runId.current === id;
+    setError('');
+    setSaved(null);
+    setTrial(null);
+    setShowing(false);
+    setFeedback(null);
+    setPhase('preparing');
+    completed.current = null;
+    closeAudio();
+    const player = createCptAudio();
+    audio.current = player;
+
+    try {
+      const play = await player.prepare().catch(() => {
+        throw new Error('آماده‌سازی صدا موفق نشد. خروجی صدا را بررسی کنید و دوباره روی دکمهٔ شروع بزنید.');
+      });
+      if (!alive()) return;
+
+      // Training runs locally. Only the main test requests and saves a server protocol.
+      const protocol = practice ? null : await cptApi.protocol();
+      if (!alive()) return;
+      if (protocol && protocol.protocol_version !== 'IVA-CPT-3') {
+        throw new Error('بک‌اند را به نسخهٔ آزمون ۱۲ دقیقه‌ای به‌روزرسانی و دوباره اجرا کنید.');
+      }
+      const trials = protocol?.trials ?? practiceTrials;
+      const stimulusDuration = protocol?.stimulus_duration_ms ?? 1000;
+      const mainResponseWindow = stimulusDuration + (protocol?.inter_trial_interval_ms ?? 0);
+      setTotal(trials.length);
+      if (protocol) {
+        setPhase('countdown');
+        for (let remaining = 3; remaining >= 1; remaining -= 1) {
+          setCountdown(remaining);
+          await delay(1000);
+          if (!alive()) return;
+        }
+      }
+      const runStart = performance.now();
+      if (practice) {
+        setPracticeStartedAt(runStart);
+        setPracticeSeconds(PRACTICE_DURATION_MS / 1000);
+      }
+      setPhase(practice ? 'practice' : 'running');
+
+      const results: CptTrialResult[] = [];
+      let correctCount = 0;
+      for (const stimulus of trials) {
+        const result = { trial_index: stimulus.index, reaction_ms: null, response_count: 0 };
+        results.push(result);
+        setTrial(stimulus);
+        setShowing(true);
+        await nextFrame();
+        if (!alive()) return;
+        if (stimulus.modality === 'auditory') {
+          await play(stimulus.digit).catch(() => {
+            throw new Error('پخش محرک شنیداری متوقف شد. خروجی صدا را بررسی کنید و این مرحله را دوباره اجرا کنید.');
+          });
+        }
+        if (!alive()) return;
+        const started = performance.now();
+        const practiceSlotEnd = runStart + (stimulus.index + 1) * PRACTICE_SLOT_MS;
+        const responseEnd = practice ? practiceSlotEnd - PRACTICE_FEEDBACK_MS : runStart + (stimulus.index + 1) * mainResponseWindow;
+        active.current = { result, started, duration: Math.max(0, responseEnd - started) };
+        await delay(Math.min(stimulusDuration, Math.max(0, responseEnd - started)));
+        if (!alive()) return;
+        setShowing(false);
+        await delay(Math.max(0, responseEnd - performance.now()));
+        if (!alive()) return;
+        active.current = null;
+
+        if (practice) {
+          const correct = (result.response_count > 0) === (stimulus.digit === 1);
+          correctCount += Number(correct);
+          setFeedback({
+            correct,
+            message: correct
+              ? (stimulus.digit === 1 ? 'درست است. برای یک پاسخ می‌دهیم.' : 'درست است. برای دو صبر می‌کنیم.')
+              : (stimulus.digit === 1 ? 'این محرک یک بود. کلید Space را بزنید.' : 'این محرک دو بود. نباید Space را بزنید.'),
+          });
+          await delay(Math.max(0, practiceSlotEnd - performance.now()));
+          if (!alive()) return;
+          setFeedback(null);
+        }
+      }
+
+      if (!protocol) {
+        practiced.current = true;
+        setPracticeScore(correctCount);
+        setPhase('practiceDone');
+        return;
+      }
+      const run = { protocol, results, assessedAt: new Date().toISOString() };
+      completed.current = run;
+      await submit(run, id);
+    } catch (err) {
+      if (alive()) {
+        active.current = null;
+        setError(err instanceof Error && !('response' in err) ? err.message : apiErrorMessage(err));
+        setPhase(practiced.current ? 'practiceDone' : 'intro');
+      }
+    } finally {
+      if (alive()) {
+        closeAudio();
+        runPending.current = false;
+      }
     }
-    if (abortRef.current) return;
-    activeIndexRef.current = -1;
-    await submit(protocol);
   };
 
   const close = () => {
-    abortRef.current = true;
-    window.speechSynthesis?.cancel();
-    onClose();
+    if (phase !== 'saving') onClose();
   };
 
-  const currentTrial = protocol && currentIndex >= 0 ? protocol.trials[currentIndex] : null;
-  const progress = protocol ? Math.max(0, currentIndex + 1) / protocol.total_trials : 0;
-  const scores = saved ? assessmentScores(saved) : null;
-  const perModality = scores?.per_modality as
-    | Record<string, Record<string, number>>
-    | undefined;
-  const overall = scores?.overall as Record<string, number> | undefined;
-
   return (
-    <Modal
-      open={open}
-      onClose={close}
-      title="تست IVA-2 (پیوسته دیداری-شنیداری)"
-      description={`شرکت‌کننده: ${participantLabel} — هدف: رقم ۱ | غیرهدف: رقم ۲`}
-      size="lg"
-    >
-      {loading ? (
-        <div className="flex min-h-64 items-center justify-center">
-          <Spinner label="در حال بارگذاری پروتکل تست…" />
-        </div>
-      ) : error && phase === 'intro' ? (
-        <div className="rounded-xl bg-error-soft px-4 py-3 text-xs font-semibold text-error">{error}</div>
-      ) : phase === 'intro' && protocol ? (
+    <Modal open={open} onClose={close} title="آزمون عملکرد پیوستهٔ دیداری و شنیداری" description={participantLabel} size="lg">
+      {error && <p role="alert" className="mb-4 rounded-lg bg-error-soft p-3 text-error">{error}</p>}
+      {phase === 'intro' && (
         <div className="space-y-5">
           <div className="rounded-xl border border-primary/25 bg-primary-soft/40 p-4">
-            <p className="text-sm font-bold text-ink">دستورالعمل</p>
-            <p className="mt-2 text-xs leading-6 text-ink-muted">
-              در این تست دو بخش وجود دارد: <b>دیداری</b> و <b>شنیداری</b>. هر رقمی که میبینید یا میشنوید یا <b className="text-primary">۱ (هدف)</b> است یا <b className="text-ink">۲ (غیرهدف)</b>.
-            </p>
-            <p className="mt-2 text-xs leading-6 text-ink-muted">
-              هرگاه <b className="text-primary">رقم ۱</b> را دیدید یا صدای «یک» را شنیدید، فوراً <b>کلید Space</b> را فشار دهید یا دکمهٔ «پاسخ» را بزنید. هنگام رقم ۲ نباید پاسخی بدهید.
-            </p>
-            <p className="mt-2 text-[11px] leading-6 text-ink-muted">
-              تعداد کارآزمایی: <span className="nums font-bold" dir="ltr">{protocol.total_trials}</span> (۲۰ دیداری + ۲۰ شنیداری) — هر محرک حدود <span className="nums" dir="ltr">{protocol.stimulus_duration_ms}</span> میلیثانیه نمایش داده می‌شود.
-            </p>
+            <p className="font-bold">اگر ۱ را دیدید یا «یک» را شنیدید، کلید Space را بزنید.</p>
+            <p className="mt-2">اگر ۲ را دیدید یا «دو» را شنیدید، صبر کنید.</p>
+            <p className="mt-2 text-sm text-ink-muted">اول ۳۰ ثانیه تمرین می‌کنید. سپس آزمون ۱۲ دقیقه‌ای با ترکیب محرک‌های دیداری و شنیداری شروع می‌شود.</p>
           </div>
-
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-surface-2/40 p-4">
-              <Monitor size={22} className="text-primary" />
-              <div>
-                <p className="text-xs font-bold text-ink">بخش دیداری</p>
-                <p className="text-[11px] text-ink-muted">رقم ۱ یا ۲ روی صفحه ظاهر می‌شود.</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-surface-2/40 p-4">
-              <Headphones size={22} className="text-accent" />
-              <div>
-                <p className="text-xs font-bold text-ink">بخش شنیداری</p>
-                <p className="text-[11px] text-ink-muted">صدای «یک» یا «دو» پخش می‌شود (با تن بلند/کوتاه).</p>
-              </div>
-            </div>
+            <div className="rounded-xl border border-border p-4"><Monitor className="mb-2 text-primary" size={20} /><p>دیداری: رقم روی صفحه ظاهر می‌شود.</p></div>
+            <div className="rounded-xl border border-border p-4"><Headphones className="mb-2 text-accent" size={20} /><p>شنیداری: واژهٔ «یک» یا «دو» پخش می‌شود.</p></div>
           </div>
-
-          <div className="flex items-start gap-2 rounded-xl bg-warning-soft/50 px-4 py-3 text-[11px] leading-6 text-ink-muted">
-            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" />
-            <span>این ابزار غربالگری پژوهشی است، تشخیص بالینی محسوب نمی‌شود. نتایج توسط متخصص تفسیر می‌شود.</span>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={close}>لغو</Button>
-            <Button leftIcon={<Play size={16} />} onClick={() => void start()}>شروع تست</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button leftIcon={<Play size={16} />} onClick={() => void start(true)}>شروع تمرین ۳۰ ثانیه‌ای</Button>
           </div>
         </div>
-      ) : phase === 'countdown' ? (
-        <div className="flex min-h-80 flex-col items-center justify-center gap-4">
-          <p className="text-sm font-semibold text-ink-muted">تست بهزودی آغاز می‌شود</p>
-          <div className="nums text-7xl font-black text-primary" dir="ltr">{countdown}</div>
-          <p className="text-[11px] text-ink-muted">آماده باشید؛ با دیدن یا شنیدن رقم ۱ پاسخ دهید.</p>
+      )}
+      {(phase === 'preparing' || phase === 'saving') && (
+        <div className="grid min-h-64 place-items-center">
+          <Spinner label={phase === 'preparing' ? 'در حال آماده‌سازی صدا و محرک‌ها…' : 'در حال ذخیرهٔ نتیجه…'} />
         </div>
-      ) : phase === 'running' ? (
+      )}
+      {phase === 'countdown' && (
+        <div className="grid min-h-64 place-items-center">
+          <p>آماده باشید</p>
+          <strong className="text-6xl text-primary">{formatNumber(countdown)}</strong>
+        </div>
+      )}
+      {(phase === 'practice' || phase === 'running') && (
         <div className="space-y-4">
-          <div>
-            <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-ink-muted">
-              <span>
-                {currentTrial?.modality === 'visual' ? 'بخش دیداری' : 'بخش شنیداری'} — کارآزمایی{' '}
-                <span className="nums" dir="ltr">{currentIndex + 1}</span> از{' '}
-                <span className="nums" dir="ltr">{protocol?.total_trials}</span>
-              </span>
-              <span className="nums" dir="ltr">{Math.round(progress * 100)}%</span>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-pill bg-surface-2">
-              <div className="h-full rounded-pill bg-primary transition-[width] duration-150" style={{ width: `${progress * 100}%` }} />
-            </div>
+          <div className="flex items-center justify-between text-sm text-ink-muted">
+            <span>{phase === 'practice' ? 'تمرین · ' : ''}{trial?.modality === 'auditory' ? 'بخش شنیداری' : 'بخش دیداری'}</span>
+            <span>{phase === 'practice'
+              ? `${formatNumber(practiceSeconds)} ثانیه باقی‌مانده`
+              : `${formatNumber((trial?.index ?? -1) + 1)} از ${formatNumber(total)}`}</span>
           </div>
-
-          <div className="flex min-h-72 flex-col items-center justify-center gap-4 rounded-2xl border border-border/70 bg-surface-2/30">
-            {showingStimulus ? (
-              currentTrial?.modality === 'visual' ? (
-                <div className="nums select-none text-9xl font-black leading-none text-primary" dir="ltr">
-                  {currentTrial.digit}
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-3">
-                  <div className="flex h-24 w-24 animate-pulse items-center justify-center rounded-full bg-accent-soft text-accent">
-                    <Volume2 size={44} />
-                  </div>
-                  <p className="text-xs font-semibold text-ink-muted">صدا را بشنوید…</p>
-                </div>
-              )
-            ) : (
-              <div className="h-24 w-24 rounded-full border-2 border-dashed border-border" />
-            )}
-            <div className={`h-3 w-3 rounded-pill transition-colors ${responsePulse ? 'bg-success' : 'bg-transparent'}`} />
+          <div data-testid="cpt-stimulus" className="grid min-h-64 select-none place-items-center rounded-xl border border-border bg-surface-2/30">
+            {feedback ? (
+              <p role="status" className={`p-4 text-center text-lg font-bold ${feedback.correct ? 'text-success' : 'text-error'}`}>{feedback.message}</p>
+            ) : showing && trial?.modality === 'visual' ? (
+              <span className="text-9xl font-bold text-ink">{formatNumber(trial.digit)}</span>
+            ) : trial?.modality === 'auditory' ? (
+              <Headphones className="text-ink-subtle" size={48} aria-label="بخش شنیداری" />
+            ) : <span className="text-4xl text-ink-subtle">+</span>}
           </div>
-
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                recordResponse();
-              }}
-              className="h-16 w-64 rounded-2xl bg-primary text-lg font-bold text-white shadow-lg transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/40"
-            >
-              پاسخ (Space)
-            </button>
+          <p className="text-center text-sm text-ink-muted">
+            برای ۱ <kbd className="rounded border border-border px-2 py-1 font-semibold">Space</kbd> را بزنید. برای ۲ صبر کنید.
+          </p>
+        </div>
+      )}
+      {phase === 'practiceDone' && (
+        <div className="space-y-4">
+          <p>تمرین تمام شد. {formatNumber(practiceScore)} از {formatNumber(practiceTrials.length)} پاسخ درست بود.</p>
+          <p className="text-sm text-ink-muted">پاسخ‌های تمرین در پرونده ثبت نمی‌شوند.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button leftIcon={<Play size={16} />} onClick={() => void start(false)}>شروع آزمون اصلی</Button>
+            <Button variant="secondary" onClick={() => void start(true)}>تکرار تمرین</Button>
           </div>
         </div>
-      ) : phase === 'saving' ? (
-        <div className="flex min-h-64 flex-col items-center justify-center gap-3">
-          <Spinner label="در حال محاسبه و ذخیره نتایج…" />
-          <p className="text-[11px] text-ink-muted">تمام نمرات توسط سرور محاسبه و در پرونده مراجع ذخیره می‌شوند.</p>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {error ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-error-soft px-4 py-3 text-xs font-semibold text-error">
-              <span>{error}</span>
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<RotateCcw size={14} />}
-                onClick={() => protocol && void submit(protocol)}
-              >
-                تلاش مجدد
-              </Button>
-            </div>
-          ) : null}
-          {saved ? (
+      )}
+      {phase === 'result' && (
+        <div className="space-y-4">
+          {saved && (
             <>
-              <div className="flex items-center gap-3 rounded-xl bg-success-soft px-4 py-3 text-success">
-                <CheckCircle2 size={22} />
-                <div>
-                  <p className="text-sm font-bold">نتیجه تست بهطور خودکار در پرونده مراجع ذخیره شد.</p>
-                  <p className="mt-0.5 text-[11px]">شناسه ارزیابی: <span className="nums" dir="ltr">#{saved.id}</span></p>
-                </div>
-              </div>
-
-              {(['visual', 'auditory'] as const).map((modality) => (
-                <div key={modality}>
-                  <div className="mb-2 flex items-center gap-2">
-                    {modality === 'visual' ? <Monitor size={17} className="text-primary" /> : <Headphones size={17} className="text-accent" />}
-                    <p className="text-xs font-bold text-ink">{modality === 'visual' ? 'بخش دیداری' : 'بخش شنیداری'}</p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {MODALITY_METRICS.map((metric) => {
-                      const value = perModality?.[modality]?.[metric.key];
-                      return (
-                        <div key={metric.key} className="rounded-lg border border-border/60 bg-surface-2/40 px-3 py-2">
-                          <p className="text-[10px] text-ink-muted">{metric.label}</p>
-                          <p className="nums mt-0.5 text-base font-bold text-ink" dir="ltr">
-                            {typeof value === 'number' ? formatDecimal(value, metric.key.includes('rt') ? 0 : 2) : '—'}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-
-              {overall ? (
-                <div className="rounded-xl border border-primary/25 bg-primary-soft/40 p-4">
-                  <div className="mb-2 flex items-center justify-between">
-                    <p className="text-xs font-bold text-ink">خلاصه کلی</p>
-                    <Badge tone="primary" dot>IVA-CPT</Badge>
-                  </div>
-                  <div className="flex flex-wrap gap-x-6 gap-y-2 text-[11px] text-ink-muted">
-                    <span>اصابت: <b className="nums text-ink" dir="ltr">{overall.hits}</b></span>
-                    <span>خطای کاذب: <b className="nums text-ink" dir="ltr">{overall.false_alarms}</b></span>
-                    <span>نرخ اصابت: <b className="nums text-ink" dir="ltr">{formatDecimal(overall.hit_rate, 2)}</b></span>
-                    <span>حساسیت d': <b className="nums text-ink" dir="ltr">{formatDecimal(overall.d_prime, 2)}</b></span>
-                    <span>میانگین واکنش: <b className="nums text-ink" dir="ltr">{formatDecimal(overall.mean_hit_rt_ms, 0)} ms</b></span>
-                  </div>
-                </div>
-              ) : null}
+              <p role="status" className="text-success">نتیجه در پروندهٔ مراجع ذخیره شد.</p>
+              <CptResults scores={assessmentScores(saved)} />
+              <Link className="text-primary underline" to={`/assessment-reports/${saved.id}`}>مشاهده و چاپ گزارش</Link>
             </>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={close}>بستن</Button>
-            {protocol ? (
-              <Button leftIcon={<Play size={16} />} onClick={() => void start()}>اجرای مجدد تست</Button>
-            ) : null}
-          </div>
+          )}
+          {!saved && completed.current && (
+            <Button onClick={() => completed.current && void submit(completed.current, runId.current)}>تلاش دوباره برای ذخیره</Button>
+          )}
+          {saved && <Button variant="secondary" onClick={() => { practiced.current = false; setPhase('intro'); }}>اجرای آزمون جدید</Button>}
         </div>
       )}
     </Modal>

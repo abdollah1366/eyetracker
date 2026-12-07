@@ -337,6 +337,7 @@ export interface CptTrial {
 
 export interface CptProtocol {
   protocol_version: string;
+  seed?: number | null;
   stimulus_duration_ms: number;
   inter_trial_interval_ms: number;
   total_trials: number;
@@ -353,6 +354,7 @@ export interface CptTrialResult {
 
 export interface CptSubmission {
   protocol_version: string;
+  seed?: number | null;
   results: CptTrialResult[];
   notes?: string;
   assessed_at?: string;

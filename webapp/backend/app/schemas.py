@@ -6,9 +6,10 @@ import json
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from app.config import settings
+from app.services.cpt import INTER_TRIAL_INTERVAL_MS, MIXED_TRIALS, MIXED_VERSION, STIMULUS_DURATION_MS, TRIALS_PER_MODALITY
 
 Role = Literal["admin", "clinician", "researcher"]
 SessionLabel = Literal["ADHD", "CONTROL", "UNKNOWN"]
@@ -479,6 +480,7 @@ class CptTrialDefinition(BaseModel):
 
 class CptProtocol(BaseModel):
     protocol_version: str
+    seed: int | None = None
     stimulus_duration_ms: int
     inter_trial_interval_ms: int
     total_trials: int
@@ -488,7 +490,7 @@ class CptProtocol(BaseModel):
 
 
 class CptTrialResultIn(BaseModel):
-    trial_index: int = Field(ge=0, le=39)
+    trial_index: int = Field(ge=0, le=MIXED_TRIALS - 1)
     reaction_ms: float | None = Field(default=None, ge=0, le=10000)
     response_count: int = Field(default=0, ge=0, le=50)
 
@@ -496,10 +498,26 @@ class CptTrialResultIn(BaseModel):
 class CptSubmission(BaseModel):
     """Raw per-trial responses; every score is recomputed server-side."""
 
-    protocol_version: Literal["IVA-CPT-1"] = "IVA-CPT-1"
-    results: list[CptTrialResultIn]
+    protocol_version: Literal["IVA-CPT-1", "IVA-CPT-2", "IVA-CPT-3"] = "IVA-CPT-1"
+    seed: int | None = Field(default=None, ge=1, le=2**32 - 1)
+    results: list[CptTrialResultIn] = Field(max_length=MIXED_TRIALS)
     notes: str | None = None
     assessed_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _check_protocol(self):
+        if (self.protocol_version != "IVA-CPT-1") != (self.seed is not None):
+            raise ValueError("شناسهٔ ترتیب محرک‌ها با نسخهٔ آزمون هم‌خوانی ندارد.")
+        expected = MIXED_TRIALS if self.protocol_version == MIXED_VERSION else 2 * TRIALS_PER_MODALITY
+        if {item.trial_index for item in self.results} != set(range(expected)):
+            raise ValueError(f"نتایج تمام {expected} محرک الزامی است.")
+        response_window_ms = STIMULUS_DURATION_MS + INTER_TRIAL_INTERVAL_MS
+        if self.seed is not None and any(
+            trial.reaction_ms is not None and trial.reaction_ms > response_window_ms
+            for trial in self.results
+        ):
+            raise ValueError("زمان واکنش باید در بازهٔ پاسخ همان محرک باشد.")
+        return self
 
     @field_validator("results")
     @classmethod
@@ -507,8 +525,6 @@ class CptSubmission(BaseModel):
         indices = [item.trial_index for item in value]
         if len(indices) != len(set(indices)):
             raise ValueError("هر کارآزمایی باید دقیقاً یکبار گزارده شود.")
-        if set(indices) != set(range(40)):
-            raise ValueError("نتایج تمام ۴۰ کارآزمایی الزامی است.")
         for item in value:
             if item.reaction_ms is not None and item.response_count < 1:
                 raise ValueError("زمان واکنش بدون پاسخ نامعتبر است.")
