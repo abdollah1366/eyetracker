@@ -14,6 +14,7 @@ import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { useToast } from '../components/ui/Toast';
 
+import { IvaOfficialEditor } from '../components/assessments/IvaOfficialScores';
 import { ConnersQuestionnaire } from '../components/assessments/ConnersQuestionnaire';
 
 interface ScoreRow {
@@ -194,6 +195,7 @@ export function Assessments() {
 
       {participantId && (
         <div className="mt-5">
+          <IvaOfficialEditor key={participantId} participantId={participantId} onSaved={load} />
           <ConnersQuestionnaire key={participantId} participantId={participantId} assessments={items.filter((item) => String(item.participant_id) === participantId)} onSaved={(saved) => setItems((previous) => [saved, ...previous.filter((item) => item.id !== saved.id)])} />
         </div>
       )}

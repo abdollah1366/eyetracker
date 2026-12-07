@@ -167,6 +167,9 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
       // Training runs locally. Only the main test requests and saves a server protocol.
       const protocol = practice ? null : await cptApi.protocol();
       if (!alive()) return;
+      if (protocol && protocol.protocol_version !== 'IVA-CPT-3') {
+        throw new Error('بک‌اند را به نسخهٔ آزمون ۱۲ دقیقه‌ای به‌روزرسانی و دوباره اجرا کنید.');
+      }
       const trials = protocol?.trials ?? practiceTrials;
       const stimulusDuration = protocol?.stimulus_duration_ms ?? 1000;
       const mainResponseWindow = stimulusDuration + (protocol?.inter_trial_interval_ms ?? 0);
@@ -179,9 +182,9 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
           if (!alive()) return;
         }
       }
-      const practiceStart = performance.now();
+      const runStart = performance.now();
       if (practice) {
-        setPracticeStartedAt(practiceStart);
+        setPracticeStartedAt(runStart);
         setPracticeSeconds(PRACTICE_DURATION_MS / 1000);
       }
       setPhase(practice ? 'practice' : 'running');
@@ -202,8 +205,8 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
         }
         if (!alive()) return;
         const started = performance.now();
-        const practiceSlotEnd = practiceStart + (stimulus.index + 1) * PRACTICE_SLOT_MS;
-        const responseEnd = practice ? practiceSlotEnd - PRACTICE_FEEDBACK_MS : started + mainResponseWindow;
+        const practiceSlotEnd = runStart + (stimulus.index + 1) * PRACTICE_SLOT_MS;
+        const responseEnd = practice ? practiceSlotEnd - PRACTICE_FEEDBACK_MS : runStart + (stimulus.index + 1) * mainResponseWindow;
         active.current = { result, started, duration: Math.max(0, responseEnd - started) };
         await delay(Math.min(stimulusDuration, Math.max(0, responseEnd - started)));
         if (!alive()) return;
@@ -262,7 +265,7 @@ export function IvaCptTest({ open, participantId, participantLabel, onClose, onS
           <div className="rounded-xl border border-primary/25 bg-primary-soft/40 p-4">
             <p className="font-bold">اگر ۱ را دیدید یا «یک» را شنیدید، کلید Space را بزنید.</p>
             <p className="mt-2">اگر ۲ را دیدید یا «دو» را شنیدید، صبر کنید.</p>
-            <p className="mt-2 text-sm text-ink-muted">پیش از آزمون اصلی، یک تمرین ۳۰ ثانیه‌ای انجام می‌دهید.</p>
+            <p className="mt-2 text-sm text-ink-muted">اول ۳۰ ثانیه تمرین می‌کنید. سپس آزمون ۱۲ دقیقه‌ای با ترکیب محرک‌های دیداری و شنیداری شروع می‌شود.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-border p-4"><Monitor className="mb-2 text-primary" size={20} /><p>دیداری: رقم روی صفحه ظاهر می‌شود.</p></div>

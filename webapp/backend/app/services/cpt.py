@@ -16,11 +16,14 @@ hit rate, false-alarm rate, d-prime, mean hit RT and hit-RT standard deviation.
 from __future__ import annotations
 
 import random
-from statistics import NormalDist
+from statistics import NormalDist, median
 from typing import Any
 
 PROTOCOL_VERSION = "IVA-CPT-1"
 RANDOMIZED_VERSION = "IVA-CPT-2"
+MIXED_VERSION = "IVA-CPT-3"
+MIXED_TRIALS = 360
+PER_PERIOD = 60
 TRIALS_PER_MODALITY = 20
 TARGET_DIGIT = 1
 NON_TARGET_DIGIT = 2
@@ -45,17 +48,23 @@ def _digit_sequence(rng: random.Random, n: int) -> list[int]:
     return [TARGET_DIGIT if i % 2 == 0 else NON_TARGET_DIGIT for i in range(n)]
 
 
-def protocol(seed: int | None = None) -> dict[str, Any]:
+def protocol(seed: int | None = None, mixed: bool = False) -> dict[str, Any]:
     """Generate an ordered trial sequence that the server can rebuild when scoring."""
     rng = random.Random(20261122 if seed is None else seed)
     trials: list[dict[str, Any]] = []
-    index = 0
-    for modality in MODALITIES:
-        for digit in _digit_sequence(rng, TRIALS_PER_MODALITY):
-            trials.append({"index": index, "modality": modality, "digit": digit})
-            index += 1
+    if mixed:
+        for _ in range(MIXED_TRIALS // PER_PERIOD):
+            period = [(mode, digit) for mode in MODALITIES for digit in (1, 2)] * (PER_PERIOD // 4)
+            rng.shuffle(period)
+            trials.extend({"modality": mode, "digit": digit} for mode, digit in period)
+    else:
+        for modality in MODALITIES:
+            trials.extend({"modality": modality, "digit": digit}
+                          for digit in _digit_sequence(rng, TRIALS_PER_MODALITY))
+    for index, trial in enumerate(trials):
+        trial["index"] = index
     return {
-        "protocol_version": PROTOCOL_VERSION if seed is None else RANDOMIZED_VERSION,
+        "protocol_version": MIXED_VERSION if mixed else (PROTOCOL_VERSION if seed is None else RANDOMIZED_VERSION),
         "seed": seed,
         "stimulus_duration_ms": STIMULUS_DURATION_MS,
         "inter_trial_interval_ms": INTER_TRIAL_INTERVAL_MS,
@@ -133,19 +142,23 @@ def _score_group(trials: list[dict[str, Any]], results: dict[int, dict[str, Any]
         "false_alarms": false_alarms,
         "correct_rejections": correct_rejections,
         "hit_rate": hit_rate,
+        "accuracy": round((hits + correct_rejections) / len(trials), 4) if trials else None,
+        "inhibition_rate": round(correct_rejections / n_non_targets, 4) if n_non_targets else None,
         "false_alarm_rate": fa_rate,
         "d_prime": _dprime(hit_rate, fa_rate, n_targets, n_non_targets),
         "mean_hit_rt_ms": _mean(hit_rts),
         "rt_sd_ms": _sd(hit_rts),
+        "median_hit_rt_ms": round(median(hit_rts), 1) if hit_rts else None,
+        "rt_cv": round(_sd(hit_rts) / _mean(hit_rts), 4) if len(hit_rts) >= 2 and _mean(hit_rts) > 0 else None,
         "multiple_responses": multiple_responses,
         "target_count": n_targets,
         "non_target_count": n_non_targets,
     }
 
 
-def score_cpt(results: list[dict[str, Any]], seed: int | None = None) -> dict[str, Any]:
+def score_cpt(results: list[dict[str, Any]], seed: int | None = None, mixed: bool = False) -> dict[str, Any]:
     """Recompute all scores from raw per-trial results. Caller validates shape."""
-    proto = protocol(seed)
+    proto = protocol(seed, mixed)
     trials = proto["trials"]
     by_index = {result["trial_index"]: result for result in results}
 
@@ -154,19 +167,26 @@ def score_cpt(results: list[dict[str, Any]], seed: int | None = None) -> dict[st
         group = [trial for trial in trials if trial["modality"] == modality]
         per_modality[modality] = _score_group(group, by_index)
 
-    all_hit_rts: list[float] = []
-    for result in results:
-        if result.get("reaction_ms") is not None:
-            trial = trials[result["trial_index"]]
-            if trial["digit"] == TARGET_DIGIT:
-                all_hit_rts.append(float(result["reaction_ms"]))
-
-    overall_targets = sum(per_modality[m]["target_count"] for m in MODALITIES)
-    overall_non_targets = sum(per_modality[m]["non_target_count"] for m in MODALITIES)
-    overall_hits = sum(per_modality[m]["hits"] for m in MODALITIES)
-    overall_fa = sum(per_modality[m]["false_alarms"] for m in MODALITIES)
-    overall_hit_rate = round(overall_hits / overall_targets, 3) if overall_targets else 0.0
-    overall_fa_rate = round(overall_fa / overall_non_targets, 3) if overall_non_targets else 0.0
+    overall = _score_group(trials, by_index)
+    periods = []
+    if mixed:
+        for start in range(0, len(trials), PER_PERIOD):
+            group = trials[start:start + PER_PERIOD]
+            periods.append({
+                "overall": _score_group(group, by_index),
+                "per_modality": {
+                    modality: _score_group([trial for trial in group if trial["modality"] == modality], by_index)
+                    for modality in MODALITIES
+                },
+            })
+        for mode, aggregate in [*per_modality.items(), ("overall", overall)]:
+            first = periods[0]["overall"] if mode == "overall" else periods[0]["per_modality"][mode]
+            last = periods[-1]["overall"] if mode == "overall" else periods[-1]["per_modality"][mode]
+            aggregate["accuracy_change"] = round(last["accuracy"] - first["accuracy"], 4)
+            aggregate["mean_rt_change_ms"] = (
+                round(last["mean_hit_rt_ms"] - first["mean_hit_rt_ms"], 1)
+                if first["hits"] and last["hits"] else None
+            )
 
     return {
         "instrument": "IVA-CPT",
@@ -180,15 +200,8 @@ def score_cpt(results: list[dict[str, Any]], seed: int | None = None) -> dict[st
         "target_digit": TARGET_DIGIT,
         "non_target_digit": NON_TARGET_DIGIT,
         "per_modality": per_modality,
-        "overall": {
-            "hits": overall_hits,
-            "false_alarms": overall_fa,
-            "hit_rate": overall_hit_rate,
-            "false_alarm_rate": overall_fa_rate,
-            "d_prime": _dprime(overall_hit_rate, overall_fa_rate, overall_targets, overall_non_targets),
-            "mean_hit_rt_ms": _mean(all_hit_rts),
-            "rt_sd_ms": _sd(all_hit_rts),
-        },
+        "overall": overall,
+        "periods": periods,
         "disclaimer_fa": (
             "این آزمون یک ابزار غربالگری پژوهشی است و تشخیص بالینی محسوب نمی‌شود. "
             "نتایج باید توسط متخصص و در کنار سایر اطلاعات تفسیر شوند."

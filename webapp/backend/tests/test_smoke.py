@@ -748,3 +748,33 @@ def test_randomized_cpt_rebuilds_the_served_sequence_and_persists_raw_trials(cli
     assert data["overall"]["hits"] == 20
     assert data["overall"]["false_alarms"] == 0
     assert [entry["digit"] for entry in data["trial_results"]] == [entry["digit"] for entry in first["trials"]]
+
+
+def test_mixed_cpt_covers_twelve_minutes_and_compares_sustained_performance(client: TestClient) -> None:
+    from collections import Counter
+
+    headers = _headers(client)
+    protocol = client.get("/api/v1/cpt/protocol?mixed=true", headers=headers).json()
+    assert protocol["protocol_version"] == "IVA-CPT-3"
+    assert protocol["total_trials"] == 360
+    assert (protocol["stimulus_duration_ms"] + protocol["inter_trial_interval_ms"]) * 360 == 720_000
+    for start in range(0, 360, 60):
+        combos = Counter((item["modality"], item["digit"]) for item in protocol["trials"][start:start + 60])
+        assert len(combos) == 4 and set(combos.values()) == {15}
+
+    participant = _participant(client, "P-SMOKE-MIXED-CPT")
+    results = [
+        {"trial_index": trial["index"], "reaction_ms": 400 if trial["digit"] == 1 and trial["index"] < 300 else None,
+         "response_count": int(trial["digit"] == 1 and trial["index"] < 300)}
+        for trial in protocol["trials"]
+    ]
+    response = client.post(f"/api/v1/participants/{participant}/iva-cpt", headers=headers, json={
+        "protocol_version": protocol["protocol_version"], "seed": protocol["seed"], "results": results,
+    })
+    assert response.status_code == 201, response.text
+    data = json.loads(response.json()["scores_json"])
+    assert len(data["periods"]) == 6 and len(data["trial_results"]) == 360
+    assert data["periods"][0]["overall"]["accuracy"] == 1
+    assert data["periods"][-1]["overall"]["accuracy"] == 0.5
+    assert data["overall"]["accuracy_change"] == -0.5 and data["overall"]["mean_rt_change_ms"] is None
+    assert data["overall"]["mean_hit_rt_ms"] == 400 and data["overall"]["rt_cv"] == 0
